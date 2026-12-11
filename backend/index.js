@@ -3,6 +3,12 @@ const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
 require('dotenv').config();
+
+if (!process.env.JWT_SECRET) {
+  console.error('✗ JWT_SECRET environment variable is not set');
+  process.exit(1);
+}
+
 const connectDB = require('./config/db');
 const authRoutes = require('./routes/auth');
 const gigRoutes = require('./routes/gig');

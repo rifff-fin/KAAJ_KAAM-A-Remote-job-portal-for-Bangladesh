@@ -6,7 +6,7 @@ const cloudinary = require('../config/cloudinary');
 const fs = require('fs');
 const { verifyTurnstileToken } = require('../utils/turnstileVerify');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'kajkam-secret-2025';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 // ────── Signup ──────
 const signup = async (req, res) => {
