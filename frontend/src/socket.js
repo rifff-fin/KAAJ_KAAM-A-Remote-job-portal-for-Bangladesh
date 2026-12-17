@@ -1,65 +1,42 @@
+// src/socket.js
+//
+// Netlify cannot proxy WebSockets, so the socket connects straight to the
+// backend. It can't use the first-party session cookie there, so on every
+// (re)connect it fetches a short-lived, single-use ticket from /auth/socket-ticket
+// (through the normal cookie-authenticated API) and presents it in the handshake.
+// The server derives the user id from that ticket; nothing the browser claims
+// about its identity is trusted.
 import { io } from 'socket.io-client';
+import API from './api';
+import { getUser } from './utils/auth';
 
-const SOCKET_URL = process.env.NODE_ENV === 'production'
-  ? 'https://kaajkaam.onrender.com'  //abar render e add korte hbe
-  : 'http://localhost:8080';
-
-// Get user ID safely
-const getUserId = () => {
-  try {
-    const userStr = localStorage.getItem('user');
-    if (!userStr) return null;
-    const user = JSON.parse(userStr);
-    return user?.id || null;
-  } catch {
-    return null;
-  }
-};
+const SOCKET_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  (import.meta.env.DEV
+    ? 'http://localhost:8080'
+    : 'https://kaaj-kaam-a-remote-job-portal-for.onrender.com');
 
 export const socket = io(SOCKET_URL, {
   autoConnect: false,
   withCredentials: true,
   transports: ['websocket', 'polling'],
-  query: () => {
-    const userId = getUserId();
-    console.log('Socket connecting with userId:', userId);
-    return { userId };
-  }
+  // Function form: runs on every connection attempt, so each one gets a fresh ticket.
+  auth: (cb) => {
+    API.get('/auth/socket-ticket', { skipAuthRedirect: true })
+      .then(({ data }) => cb({ ticket: data.ticket }))
+      .catch(() => cb({}));
+  },
 });
 
-socket.on('connect', () => {
-  const userId = getUserId();
-  console.log('✓ Connected to server:', socket.id, 'User:', userId);
-  
-  // Emit user online status
-  if (userId) {
-    console.log('Emitting user_online for:', userId);
-    socket.emit('user_online', userId);
-  }
-});
+const announceOnline = () => {
+  // The server ignores this payload and uses the authenticated id; kept for compatibility.
+  const userId = getUser()?.id;
+  if (userId) socket.emit('user_online', userId);
+};
 
-socket.on('disconnect', () => {
-  console.log('Disconnected from server');
-});
+// 'connect' also fires after every automatic reconnection.
+socket.on('connect', announceOnline);
 
 socket.on('connect_error', (error) => {
-  console.error('Socket connection error:', error);
-});
-
-socket.on('error', (error) => {
-  console.error('Socket error:', error);
-});
-
-// Reconnection handling
-socket.on('reconnect', (attemptNumber) => {
-  console.log('✓ Reconnected to server after', attemptNumber, 'attempts');
-  const userId = getUserId();
-  if (userId) {
-    console.log('Re-emitting user_online for:', userId);
-    socket.emit('user_online', userId);
-  }
-});
-
-socket.on('connect_timeout', () => {
-  console.error('✗ Socket connection timeout');
+  console.error('Socket connection error:', error.message);
 });

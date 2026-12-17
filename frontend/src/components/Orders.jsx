@@ -11,6 +11,7 @@ import {
   FiX
 } from 'react-icons/fi';
 import { formatDistanceToNow } from 'date-fns';
+import { getUser } from '../utils/auth';
 
 export default function OrdersPage() {
   const navigate = useNavigate();
@@ -21,7 +22,7 @@ export default function OrdersPage() {
   const [selectedOrderToCancel, setSelectedOrderToCancel] = useState(null);
   const [toast, setToast] = useState(null);
 
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   useEffect(() => {
     if (!user) {

@@ -39,10 +39,8 @@ function DeliveryModal({ order, onClose, onSuccess }) {
         data.append('files', file);
       });
 
-      const token = localStorage.getItem('token');
       await API.post(`/orders/${order._id}/deliver`, data, {
         headers: {
-          'x-auth-token': token,
           'Content-Type': 'multipart/form-data'
         }
       });

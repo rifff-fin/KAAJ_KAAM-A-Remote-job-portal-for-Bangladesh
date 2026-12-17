@@ -8,6 +8,7 @@ import Toast from './Toast';
 import ConfirmationModal from './ConfirmationModal';
 import PaymentModal from './PaymentModal';
 import { formatCurrency, formatDate } from '../utils/formatters';
+import { getUser } from '../utils/auth';
 
 export default function ClientDashboard() {
   const [jobs, setJobs] = useState([]);
@@ -20,7 +21,7 @@ export default function ClientDashboard() {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   useEffect(() => {
     if (!user || user.role !== 'buyer') {

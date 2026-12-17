@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import API from '../api';
-import { useParams, useNavigate } from 'react-router-dom';
-import { MessageSquare, Star, Clock, MousePointerClick, TrendingUp, Edit, Trash2 } from 'lucide-react';
+import { getUser } from '../utils/auth';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { MessageSquare, Star, Clock, Eye, TrendingUp, Pencil, Trash2, ChevronLeft, ImageOff, ShieldCheck, Lock, ArrowRight, LogIn } from 'lucide-react';
+import { Alert, Avatar, Badge, Button, Card, CardHeader, Input, Modal, Page, Skeleton, Textarea } from './ui';
 
 export default function GigDetails() {
   const { id } = useParams();
@@ -12,19 +14,7 @@ export default function GigDetails() {
   const [editLoading, setEditLoading] = useState(false);
   const navigate = useNavigate();
   
-  // Get user with proper error handling
-  const getUserFromStorage = () => {
-    try {
-      const userStr = localStorage.getItem('user');
-      if (!userStr || userStr === 'null') return null;
-      return JSON.parse(userStr);
-    } catch (error) {
-      console.error('Error parsing user from localStorage:', error);
-      return null;
-    }
-  };
-  
-  const user = getUserFromStorage();
+  const user = getUser();
 
   useEffect(() => {
     const fetchGigData = async () => {
@@ -32,13 +22,6 @@ export default function GigDetails() {
         const gigRes = await API.get(`/gigs/${id}`);
         const gigData = gigRes.data;
         
-        console.log('Fetched gig data:', {
-          gigId: gigData._id,
-          title: gigData.title,
-          seller: gigData.seller,
-          sellerId: gigData.seller?._id,
-          sellerName: gigData.seller?.name
-        });
         
         // Validate seller data exists
         if (!gigData.seller) {
@@ -73,7 +56,6 @@ export default function GigDetails() {
           }
         }
         
-        console.log('Final seller data:', gigData.seller);
         setGig(gigData);
       } catch (err) {
         console.error('Error fetching gig:', err);
@@ -98,16 +80,6 @@ export default function GigDetails() {
     const currentUserId = user.id || user._id;
     const sellerId = gig?.seller?._id;
     
-    console.log('Contact seller button clicked:', {
-      gigExists: !!gig,
-      gigId: gig?._id,
-      gigTitle: gig?.title,
-      sellerExists: !!gig?.seller,
-      sellerObject: gig?.seller,
-      sellerId: sellerId,
-      currentUserId: currentUserId,
-      fullGigData: gig
-    });
 
     // Validate IDs exist
     if (!currentUserId) {
@@ -142,7 +114,6 @@ export default function GigDetails() {
     }
 
     try {
-      console.log('Creating conversation with seller:', sellerId);
       
       // Create or get conversation with seller
       const response = await API.post('/chat/conversations', {
@@ -150,7 +121,6 @@ export default function GigDetails() {
         gigId: gig._id
       });
       
-      console.log('Conversation created/retrieved:', response.data);
       
       const conversationId = response.data._id;
       const otherUser = gig.seller;
@@ -217,12 +187,7 @@ export default function GigDetails() {
       if (editForm.deliveryTime) data.append('deliveryTime', editForm.deliveryTime);
       if (editForm.image) data.append('image', editForm.image);
 
-      const token = localStorage.getItem('token');
-      const response = await API.put(`/gigs/${gig._id}`, data, {
-        headers: {
-          'x-auth-token': token
-        }
-      });
+      const response = await API.put(`/gigs/${gig._id}`, data);
 
       alert('Gig updated successfully!');
       setGig(response.data.gig);
@@ -241,12 +206,7 @@ export default function GigDetails() {
     }
 
     try {
-      const token = localStorage.getItem('token');
-      await API.delete(`/gigs/${gig._id}`, {
-        headers: {
-          'x-auth-token': token
-        }
-      });
+      await API.delete(`/gigs/${gig._id}`);
       
       alert('Gig deleted successfully');
       navigate('/seller-dashboard');
@@ -256,258 +216,247 @@ export default function GigDetails() {
     }
   };
 
-  if (loading) return <p className="text-center py-20">Loading...</p>;
+  if (loading) return (
+    <Page size="lg">
+      <div className="grid gap-8 lg:grid-cols-[1fr_380px]" aria-busy="true" aria-label="Loading gig">
+        <div className="space-y-4">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-9 w-3/4" />
+          <Skeleton className="aspect-[16/10] w-full" rounded="xl" />
+        </div>
+        <Skeleton className="h-80 w-full" rounded="xl" />
+      </div>
+    </Page>
+  );
   if (!gig) return null;
 
+  const isOwner = user?.role === 'seller' && gig.seller?._id && String(user.id || user._id) === String(gig.seller._id);
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 py-12 px-4">
-      <div className="max-w-6xl mx-auto">
-        <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-          <div className="grid md:grid-cols-2 gap-8 p-8">
-            {/* Image Section */}
-            <div>
-              {gig.thumbnail || gig.images?.[0] ? (
-                <img
-                  src={gig.thumbnail || gig.images[0]}
-                  alt={gig.title}
-                  className="w-full h-96 object-cover rounded-xl shadow-lg"
-                />
-              ) : (
-                <div className="bg-gradient-to-br from-blue-500 to-purple-500 h-96 rounded-xl flex items-center justify-center shadow-lg">
-                  <span className="text-white text-xl font-semibold">No Image</span>
-                </div>
-              )}
+    <Page>
+      {/* Breadcrumb */}
+      <nav className="mb-4 flex items-center gap-1.5 text-sm text-ink-muted" aria-label="Breadcrumb">
+        <Link to="/gigs" className="inline-flex items-center gap-1 hover:text-brand-700">
+          <ChevronLeft size={16} /> Gigs
+        </Link>
+        {gig.category && (
+          <>
+            <span className="text-ink-subtle">/</span>
+            <span className="truncate">{gig.category}</span>
+          </>
+        )}
+      </nav>
 
-              {/* Stats */}
-              <div className="grid grid-cols-3 gap-4 mt-6">
-                <div className="bg-gray-50 rounded-lg p-4 text-center">
-                  <MousePointerClick className="w-5 h-5 mx-auto mb-1 text-gray-600" />
-                  <p className="text-sm text-gray-600">Clicks</p>
-                  <p className="font-bold text-gray-900">{gig.stats?.views || 0}</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-4 text-center">
-                  <TrendingUp className="w-5 h-5 mx-auto mb-1 text-gray-600" />
-                  <p className="text-sm text-gray-600">Orders</p>
-                  <p className="font-bold text-gray-900">{gig.stats?.orders || 0}</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-4 text-center">
-                  <Star className="w-5 h-5 mx-auto mb-1 text-yellow-500" />
-                  <p className="text-sm text-gray-600">Rating</p>
-                  <p className="font-bold text-gray-900">{gig.seller?.rating?.average ? gig.seller.rating.average.toFixed(1) : '0'}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Details Section */}
-            <div className="flex flex-col justify-between">
-              <div>
-                <h1 className="text-4xl font-bold text-gray-900 mb-4">{gig.title}</h1>
-                <p className="text-gray-700 mb-6 leading-relaxed">{gig.description}</p>
-
-                <div className="space-y-4 mb-6">
-                  <div className="flex items-center justify-between p-4 bg-green-50 rounded-lg">
-                    <span className="text-gray-700 font-medium">Price</span>
-                    <span className="text-3xl font-bold text-green-600">৳{gig.basePrice}</span>
-                  </div>
-
-                  <div className="flex items-center gap-2 p-4 bg-blue-50 rounded-lg">
-                    <Clock className="w-5 h-5 text-blue-600" />
-                    <span className="text-gray-700">Delivery: <strong>{gig.deliveryDays} days</strong></span>
-                  </div>
-
-                  <div className="p-4 bg-purple-50 rounded-lg">
-                    <p className="text-gray-700">Category: <strong className="text-purple-700">{gig.category}</strong></p>
-                  </div>
-                </div>
-
-                {/* Seller Info */}
-                <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg">
-                  <img
-                    src={gig.seller?.profile?.avatar || `https://i.pravatar.cc/60?u=${gig.seller?.name}`}
-                    alt={gig.seller?.name}
-                    className="w-14 h-14 rounded-full"
-                  />
-                  <div>
-                    <p className="font-semibold text-gray-900">{gig.seller?.name}</p>
-                    <p className="text-sm text-gray-600">{gig.seller?.profile?.bio || 'Freelancer'}</p>
-                    <div className="flex items-center gap-1 mt-1">
-                      <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
-                      {gig.seller?.rating?.average > 0 ? (
-                        <>
-                          <span className="text-sm font-medium">{gig.seller.rating.average.toFixed(1)}</span>
-                          <span className="text-sm text-gray-500">({gig.seller.rating.count} reviews)</span>
-                        </>
-                      ) : (
-                        <span className="text-sm text-gray-500">No reviews yet</span>
-                      )}
-                    </div>
-                    {user?.role === 'seller' && gig?.seller && String(user.id) === String(gig.seller?._id) && (
-                      <p className="text-blue-700 font-medium text-sm mt-2">This is your gig</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="mt-8 space-y-3">
-                {/* Owner actions - Edit and Delete */}
-                {user?.role === 'seller' && gig.seller?._id && String(user.id || user._id) === String(gig.seller._id) && (
+      <div className="grid items-start gap-8 lg:grid-cols-[1fr_380px]">
+        {/* Main column */}
+        <div className="min-w-0 space-y-6">
+          <div>
+            <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl">{gig.title}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-muted">
+              <span className="flex items-center gap-2">
+                <Avatar src={gig.seller?.profile?.avatar} name={gig.seller?.name} size="xs" />
+                <span className="font-medium text-ink">{gig.seller?.name}</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                {gig.seller?.rating?.average > 0 ? (
                   <>
-                    <button
-                      onClick={handleEditGig}
-                      className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white py-4 rounded-xl font-bold hover:shadow-lg transition-all transform hover:scale-105"
-                    >
-                      <Edit className="w-5 h-5" />
-                      Edit Gig
-                    </button>
-                    <button
-                      onClick={handleDeleteGig}
-                      className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-red-600 to-pink-600 text-white py-4 rounded-xl font-bold hover:shadow-lg transition-all transform hover:scale-105"
-                    >
-                      <Trash2 className="w-5 h-5" />
-                      Delete Gig
-                    </button>
+                    <span className="font-semibold text-ink">{gig.seller.rating.average.toFixed(1)}</span>
+                    <span>({gig.seller.rating.count} reviews)</span>
                   </>
+                ) : (
+                  <span>No reviews yet</span>
                 )}
-
-                {/* Buyer actions */}
-                {user?.role === 'buyer' && gig.seller?._id !== user.id && (
-                  <>
-                    <button
-                      onClick={handlePlaceOrder}
-                      className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white py-4 rounded-xl font-bold hover:shadow-lg transition-all transform hover:scale-105"
-                    >
-                      Place Your Order
-                    </button>
-                    <button
-                      onClick={handleContactSeller}
-                      className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white py-4 rounded-xl font-bold hover:shadow-lg transition-all transform hover:scale-105"
-                    >
-                      <MessageSquare className="w-5 h-5" />
-                      Contact Seller
-                    </button>
-                  </>
-                )}
-
-                {!user && (
-                  <button
-                    onClick={() => navigate('/login')}
-                    className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white py-4 rounded-xl font-bold hover:shadow-lg transition-all transform hover:scale-105"
-                  >
-                    Login to Place Order
-                  </button>
-                )}
-              </div>
+              </span>
+              {isOwner && <Badge variant="brand">This is your gig</Badge>}
             </div>
           </div>
+
+          {/* Image Section */}
+          <div className="overflow-hidden rounded-2xl border border-line bg-surface-sunken shadow-card">
+            {gig.thumbnail || gig.images?.[0] ? (
+              <img
+                src={gig.thumbnail || gig.images[0]}
+                alt={gig.title}
+                className="aspect-[16/10] w-full object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-brand-50 to-brand-100 text-brand-400">
+                <ImageOff className="h-10 w-10" />
+                <span className="text-sm font-medium text-brand-700/70">No Image</span>
+              </div>
+            )}
+          </div>
+
+          {/* Stats */}
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { icon: <Eye className="h-4 w-4" />, label: 'Clicks', value: gig.stats?.views || 0 },
+              { icon: <TrendingUp className="h-4 w-4" />, label: 'Orders', value: gig.stats?.orders || 0 },
+              { icon: <Star className="h-4 w-4" />, label: 'Rating', value: gig.seller?.rating?.average ? gig.seller.rating.average.toFixed(1) : '0' },
+            ].map((s) => (
+              <div key={s.label} className="rounded-xl border border-line bg-white p-4 text-center shadow-card">
+                <span className="mx-auto mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">{s.icon}</span>
+                <p className="font-display text-lg font-bold text-ink tabular-nums">{s.value}</p>
+                <p className="text-xs text-ink-subtle">{s.label}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Description */}
+          <Card>
+            <CardHeader title="About this gig" />
+            <p className="whitespace-pre-line leading-relaxed text-ink-muted">{gig.description}</p>
+          </Card>
         </div>
 
-        {/* Edit Modal */}
-        {showEditModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-              <div className="p-8">
-                <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-3xl font-bold text-gray-900">Edit Gig</h2>
-                  <button
-                    onClick={() => setShowEditModal(false)}
-                    className="text-gray-500 hover:text-gray-700 text-2xl"
-                  >
-                    ×
-                  </button>
-                </div>
+        {/* Sidebar */}
+        <aside className="space-y-4 lg:sticky lg:top-24">
+          <Card>
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-ink-subtle">Price</p>
+                <p className="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums">৳{gig.basePrice}</p>
+              </div>
+              {gig.category && <Badge variant="neutral">{gig.category}</Badge>}
+            </div>
 
-                <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                  <p className="text-sm text-yellow-800">
-                    <strong>Note:</strong> You can edit your gig once per week. Title and category cannot be changed.
-                  </p>
-                </div>
+            <ul className="mt-5 space-y-2.5 border-t border-line pt-5 text-sm">
+              <li className="flex items-center gap-2.5 text-ink">
+                <Clock className="h-4 w-4 text-brand-600" />
+                Delivery: <strong className="font-semibold">{gig.deliveryDays} days</strong>
+              </li>
+              <li className="flex items-center gap-2.5 text-ink">
+                <ShieldCheck className="h-4 w-4 text-brand-600" />
+                Payment held in escrow until you approve
+              </li>
+              <li className="flex items-center gap-2.5 text-ink">
+                <Lock className="h-4 w-4 text-brand-600" />
+                Messages with the seller are encrypted
+              </li>
+            </ul>
 
-                <form onSubmit={handleUpdateGig} className="space-y-5">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Title (Cannot be changed)</label>
-                    <input
-                      type="text"
-                      value={gig.title}
-                      disabled
-                      className="w-full p-3 border border-gray-300 rounded-lg bg-gray-100 text-gray-600 cursor-not-allowed"
-                    />
-                  </div>
+            {/* Action Buttons */}
+            <div className="mt-6 space-y-2.5">
+              {/* Owner actions - Edit and Delete */}
+              {user?.role === 'seller' && gig.seller?._id && String(user.id || user._id) === String(gig.seller._id) && (
+                <>
+                  <Button fullWidth size="lg" variant="outline" onClick={handleEditGig} leftIcon={<Pencil size={18} />}>
+                    Edit Gig
+                  </Button>
+                  <Button fullWidth size="lg" variant="danger-outline" onClick={handleDeleteGig} leftIcon={<Trash2 size={18} />}>
+                    Delete Gig
+                  </Button>
+                </>
+              )}
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Category (Cannot be changed)</label>
-                    <input
-                      type="text"
-                      value={gig.category}
-                      disabled
-                      className="w-full p-3 border border-gray-300 rounded-lg bg-gray-100 text-gray-600 cursor-not-allowed"
-                    />
-                  </div>
+              {/* Buyer actions */}
+              {user?.role === 'buyer' && gig.seller?._id !== user.id && (
+                <>
+                  <Button fullWidth size="lg" onClick={handlePlaceOrder} rightIcon={<ArrowRight size={18} />}>
+                    Place Your Order
+                  </Button>
+                  <Button fullWidth size="lg" variant="outline" onClick={handleContactSeller} leftIcon={<MessageSquare size={18} />}>
+                    Contact Seller
+                  </Button>
+                </>
+              )}
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
-                    <textarea
-                      value={editForm.description}
-                      onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                      className="w-full p-3 border border-gray-300 rounded-lg h-32 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      required
-                    />
-                  </div>
+              {!user && (
+                <Button fullWidth size="lg" onClick={() => navigate('/login')} leftIcon={<LogIn size={18} />}>
+                  Login to Place Order
+                </Button>
+              )}
+            </div>
+          </Card>
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Price (BDT)</label>
-                    <input
-                      type="number"
-                      value={editForm.price}
-                      onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Delivery Days</label>
-                    <input
-                      type="number"
-                      value={editForm.deliveryTime}
-                      onChange={(e) => setEditForm({ ...editForm, deliveryTime: e.target.value })}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Change Image (Optional)</label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setEditForm({ ...editForm, image: e.target.files[0] })}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-
-                  <div className="flex gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowEditModal(false)}
-                      className="flex-1 py-3 border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={editLoading}
-                      className="flex-1 py-3 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {editLoading ? 'Updating...' : 'Update Gig'}
-                    </button>
-                  </div>
-                </form>
+          {/* Seller Info */}
+          <Card padding="sm">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-subtle">About the seller</p>
+            <div className="flex items-start gap-3">
+              <Avatar
+                src={gig.seller?.profile?.avatar || `https://i.pravatar.cc/60?u=${gig.seller?.name}`}
+                name={gig.seller?.name}
+                size="lg"
+              />
+              <div className="min-w-0">
+                <p className="font-semibold text-ink">{gig.seller?.name}</p>
+                <p className="mt-0.5 text-sm text-ink-muted line-clamp-3">{gig.seller?.profile?.bio || 'Freelancer'}</p>
+                {gig.seller?._id && (
+                  <Link to={`/profile/${gig.seller._id}`} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
+                    View profile <ArrowRight size={14} />
+                  </Link>
+                )}
               </div>
             </div>
-          </div>
-        )}
+          </Card>
+        </aside>
       </div>
-    </div>
+
+      {/* Edit Modal */}
+      <Modal
+        open={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        title="Edit gig"
+        description={gig.title}
+        size="lg"
+      >
+        <Alert variant="warning" className="mb-5">
+          <strong>Note:</strong> You can edit your gig once per week. Title and category cannot be changed.
+        </Alert>
+
+        <form onSubmit={handleUpdateGig} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Title (cannot be changed)" type="text" value={gig.title} disabled />
+            <Input label="Category (cannot be changed)" type="text" value={gig.category} disabled />
+          </div>
+
+          <Textarea
+            label="Description"
+            rows={5}
+            value={editForm.description}
+            onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+            required
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Price (BDT)"
+              type="number"
+              value={editForm.price}
+              onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+              required
+            />
+            <Input
+              label="Delivery days"
+              type="number"
+              value={editForm.deliveryTime}
+              onChange={(e) => setEditForm({ ...editForm, deliveryTime: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="gig-edit-image" className="block text-sm font-medium text-ink">Change image (optional)</label>
+            <input
+              id="gig-edit-image"
+              type="file"
+              accept="image/*"
+              onChange={(e) => setEditForm({ ...editForm, image: e.target.files[0] })}
+              className="block w-full rounded-lg border border-dashed border-line-strong bg-surface-muted p-2 text-sm text-ink-muted file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setShowEditModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={editLoading}>
+              {editLoading ? 'Updating...' : 'Update Gig'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </Page>
   );
 }

@@ -6,6 +6,7 @@ import API from '../api';
 import StatCard from './StatCard';
 import ApplyJobModal from './ApplyJobModal';
 import { formatCurrency, formatDate } from '../utils/formatters';
+import { getUser } from '../utils/auth';
 
 export default function SellerDashboard() {
   const [gigs, setGigs] = useState([]);
@@ -20,7 +21,7 @@ export default function SellerDashboard() {
   const [editForm, setEditForm] = useState({});
   const [editLoading, setEditLoading] = useState(false);
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   useEffect(() => {
     if (!user || user.role !== 'seller') {
@@ -91,12 +92,7 @@ export default function SellerDashboard() {
       if (editForm.deliveryTime) data.append('deliveryTime', editForm.deliveryTime);
       if (editForm.image) data.append('image', editForm.image);
 
-      const token = localStorage.getItem('token');
-      const response = await API.put(`/gigs/${editingGig._id}`, data, {
-        headers: {
-          'x-auth-token': token
-        }
-      });
+      const response = await API.put(`/gigs/${editingGig._id}`, data);
 
       alert('Gig updated successfully!');
       setShowEditModal(false);
@@ -115,12 +111,7 @@ export default function SellerDashboard() {
     }
 
     try {
-      const token = localStorage.getItem('token');
-      await API.delete(`/gigs/${gigId}`, {
-        headers: {
-          'x-auth-token': token
-        }
-      });
+      await API.delete(`/gigs/${gigId}`);
 
       alert('Gig deleted successfully');
       fetchData(); // Refresh data

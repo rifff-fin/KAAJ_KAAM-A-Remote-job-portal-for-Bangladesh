@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Check, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 export default function Toast({ message, type = 'success', duration = 3000, onClose }) {
   useEffect(() => {
@@ -11,28 +11,30 @@ export default function Toast({ message, type = 'success', duration = 3000, onCl
   }, [duration, onClose]);
 
   const styles = {
-    success: 'bg-green-50 border-green-200 text-green-800',
-    error: 'bg-red-50 border-red-200 text-red-800',
-    info: 'bg-blue-50 border-blue-200 text-blue-800'
+    success: { bar: 'bg-brand-600', icon: 'text-brand-600 bg-brand-50', Icon: CheckCircle2 },
+    error: { bar: 'bg-accent-500', icon: 'text-accent-600 bg-accent-50', Icon: AlertCircle },
+    info: { bar: 'bg-sky-500', icon: 'text-sky-600 bg-sky-50', Icon: Info },
   };
-
-  const icons = {
-    success: <Check className="w-5 h-5" />,
-    error: <AlertCircle className="w-5 h-5" />,
-    info: <Info className="w-5 h-5" />
-  };
+  const s = styles[type] || styles.info;
 
   return (
     <div
-      className={`fixed top-4 right-4 flex items-center gap-3 px-6 py-4 border rounded-lg shadow-lg z-[9999] animate-in fade-in slide-in-from-top-5 ${styles[type]}`}
+      role={type === 'error' ? 'alert' : 'status'}
+      aria-live="polite"
+      className="fixed right-4 top-20 z-[9999] flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 overflow-hidden rounded-xl border border-line bg-white py-3 pl-4 pr-3 shadow-overlay motion-safe:animate-slide-in-right"
     >
-      {icons[type]}
-      <span className="font-medium">{message}</span>
+      <span className={`absolute inset-y-0 left-0 w-1 ${s.bar}`} aria-hidden="true" />
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${s.icon}`}>
+        <s.Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+      </span>
+      <p className="min-w-0 flex-1 self-center text-sm font-medium text-ink">{message}</p>
       <button
+        type="button"
         onClick={onClose}
-        className="ml-4 hover:opacity-70 transition"
+        aria-label="Dismiss notification"
+        className="shrink-0 rounded-md p-1 text-ink-subtle transition-colors hover:bg-surface-sunken hover:text-ink"
       >
-        <X className="w-4 h-4" />
+        <X className="h-4 w-4" />
       </button>
     </div>
   );

@@ -5,6 +5,7 @@ import API from '../api';
 import { socket } from '../socket';
 import { MessageSquare, Search } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { getUser } from '../utils/auth';
 
 export default function MessagesList() {
   const navigate = useNavigate();
@@ -15,20 +16,18 @@ export default function MessagesList() {
   const [onlineUsers, setOnlineUsers] = useState(new Set());
   const [showAll, setShowAll] = useState(false);
   const fetchingRef = React.useRef(false);
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   useEffect(() => {
     // Check if we have a valid user with an ID
-    const currentUser = JSON.parse(localStorage.getItem('user') || 'null');
-    const token = localStorage.getItem('token');
+    const currentUser = getUser();
     
     console.log('MessagesList - User check:', { 
       hasUser: !!currentUser, 
-      hasToken: !!token, 
       userId: currentUser?.id 
     });
     
-    if (!currentUser || !currentUser.id || !token) {
+    if (!currentUser || !currentUser.id) {
       console.log('No valid user found in MessagesList, redirecting to login');
       navigate('/login');
       return;
@@ -167,8 +166,7 @@ export default function MessagesList() {
           <h3 className="text-xl font-semibold text-gray-900 mb-2">Failed to Load Conversations</h3>
           <p className="text-gray-600 mb-2">{error}</p>
           <p className="text-xs text-gray-500 mb-6">
-            User ID: {user?.id || 'Not found'}<br/>
-            Token: {localStorage.getItem('token') ? 'Present' : 'Missing'}
+            User ID: {user?.id || 'Not found'}
           </p>
           <div className="flex gap-2 justify-center">
             <button

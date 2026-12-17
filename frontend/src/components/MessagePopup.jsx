@@ -5,6 +5,7 @@ import { socket } from '../socket';
 import API from '../api';
 import { formatDistanceToNow } from 'date-fns';
 import VideoCallModal from './VideoCallModal';
+import { getUser } from '../utils/auth';
 
 export default function MessagePopup({ conversationId, otherUser, onClose, onMinimize, isMinimized, incomingCall = null }) {
   const [messages, setMessages] = useState([]);
@@ -24,7 +25,7 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
   const typingTimeoutRef = useRef(null);
   const processedCallsRef = useRef(new Set());
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   // Helper function to get file icon
   const getFileIcon = (fileType, size = 20) => {

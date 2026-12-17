@@ -1,15 +1,32 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
-  Briefcase, Shield, MessageSquare, TrendingUp, Star,
-  Zap, CheckCircle, Users, Code, Palette, Video,
-  FileText, Bot, Sparkles, Globe, Clock, DollarSign,
-  Search, ArrowRight, ChevronRight
+  Briefcase, Shield, ShieldCheck, MessageSquare, Star, CheckCircle2, Users, Code2, Palette, Video,
+  FileText, Bot, Sparkles, Globe2, Clock, Wallet, ArrowRight, ChevronRight, Lock, KeyRound,
+  Fingerprint, FileLock2, Smartphone, BadgeCheck, Scale, Banknote,
 } from "lucide-react";
 import { motion } from "framer-motion";
-import hero from "../assets/hero-illustration.png";
 import { AUTH_CHANGE_EVENT, getUser } from "../utils/auth";
 import SearchBar from "./SearchBar";
+import { Avatar, Badge, Button, cn } from "./ui";
+
+// Shared entrance animation for sections (framer-motion respects reduced-motion via MotionConfig defaults).
+const reveal = {
+  initial: { opacity: 0, y: 16 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, margin: "-60px" },
+  transition: { duration: 0.45, ease: "easeOut" },
+};
+
+function SectionHeading({ eyebrow, title, subtitle, align = "center" }) {
+  return (
+    <motion.div {...reveal} className={cn("mb-10 max-w-2xl sm:mb-12", align === "center" && "mx-auto text-center")}>
+      {eyebrow && <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">{eyebrow}</p>}
+      <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">{title}</h2>
+      {subtitle && <p className="mt-3 text-base text-ink-muted sm:text-lg">{subtitle}</p>}
+    </motion.div>
+  );
+}
 
 export default function Home() {
   const [user, setUser] = useState(getUser());
@@ -27,12 +44,12 @@ export default function Home() {
   };
 
   const categories = [
-    { name: "Graphics & Design", icon: Palette, color: "from-pink-500 to-rose-500", count: "200+ gigs" },
-    { name: "Web Development", icon: Code, color: "from-blue-500 to-cyan-500", count: "150+ gigs" },
-    { name: "Mobile Apps", icon: Briefcase, color: "from-purple-500 to-indigo-500", count: "100+ gigs" },
-    { name: "Video Editing", icon: Video, color: "from-orange-500 to-amber-500", count: "80+ gigs" },
-    { name: "Content Writing", icon: FileText, color: "from-green-500 to-emerald-500", count: "120+ gigs" },
-    { name: "AI & Automation", icon: Bot, color: "from-violet-500 to-purple-500", count: "60+ gigs" },
+    { name: "Graphics & Design", icon: Palette, count: "200+ gigs" },
+    { name: "Web Development", icon: Code2, count: "150+ gigs" },
+    { name: "Mobile Apps", icon: Smartphone, count: "100+ gigs" },
+    { name: "Video Editing", icon: Video, count: "80+ gigs" },
+    { name: "Content Writing", icon: FileText, count: "120+ gigs" },
+    { name: "AI & Automation", icon: Bot, count: "60+ gigs" },
   ];
 
   const howItWorks = {
@@ -54,6 +71,26 @@ export default function Home() {
     { text: "Got my job done fast and safely.", rating: 5, author: "Client", role: "Startup Founder" },
     { text: "Best platform for Bangladeshi freelancers.", rating: 5, author: "Freelancer", role: "Web Developer" },
     { text: "The escrow system gives me peace of mind.", rating: 5, author: "Client", role: "Business Owner" },
+  ];
+
+  const localFeatures = [
+    { icon: Banknote, title: "Local Payments", desc: "bKash, Nagad supported", points: ["bKash integration", "Nagad payments", "Secure transactions", "Instant processing"] },
+    { icon: Clock, title: "BD Time Support", desc: "Working hours aligned", points: ["BD timezone matching", "Local work hours", "Holiday awareness", "Perfect scheduling"] },
+    { icon: Globe2, title: "Bangla-friendly", desc: "Easy to use interface", points: ["Bangla language support", "Localized design", "Mobile-first approach", "Intuitive navigation"] },
+    { icon: Users, title: "Real Local Talent", desc: "Verified Bangladeshi pros", points: ["Identity verified", "Skill assessed", "Quality guaranteed", "Professional network"] },
+  ];
+
+  const whyChoose = [
+    { icon: BadgeCheck, title: "Verified Freelancers", desc: "Work with trusted professionals from Bangladesh.", points: ["Identity verified", "Skill assessments completed", "Portfolio reviewed", "Proven track records"] },
+    { icon: Shield, title: "Secure Payments", desc: "Escrow protection until job completion.", points: ["Payment held in escrow", "Released after approval", "Full refund protection", "Secure transactions"] },
+    { icon: MessageSquare, title: "Real-time Chat", desc: "Communicate instantly with clients or freelancers.", points: ["Instant messaging", "File sharing", "Live notifications", "Seamless collaboration"] },
+  ];
+
+  const securityPoints = [
+    { icon: FileLock2, title: "What you write", desc: "Posts, jobs, gigs, messages and reviews are encrypted with RSA-2048-OAEP before they reach the database." },
+    { icon: Fingerprint, title: "Who you are", desc: "Your name, email, phone and location are encrypted with elliptic-curve ElGamal (secp256k1)." },
+    { icon: ShieldCheck, title: "Tamper-evident", desc: "Every protected value carries an HMAC-SHA256 tag, so silent changes are detected." },
+    { icon: KeyRound, title: "Strong sign-in", desc: "Passwords are salted and hashed with PBKDF2, with optional two-factor codes from your authenticator app." },
   ];
 
   useEffect(() => {
@@ -95,577 +132,444 @@ export default function Home() {
     return () => clearInterval(timer);
   }, []);
 
-  return (
-    <>
-      {/* HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-indigo-50">
-        <div className="absolute top-0 left-0 w-72 h-72 bg-blue-200 rounded-full blur-3xl opacity-30 -z-10 animate-pulse"></div>
-        <div className="absolute bottom-0 right-0 w-80 h-80 bg-indigo-200 rounded-full blur-3xl opacity-20 -z-10 animate-ping"></div>
+  const statItems = [
+    { label: "Freelancers", value: `${animatedStats.freelancers.toLocaleString()}+` },
+    { label: "Jobs posted", value: `${animatedStats.jobs.toLocaleString()}+` },
+    { label: "Paid to freelancers", value: `৳${(animatedStats.paid / 1000000).toFixed(1)}M+` },
+    { label: "Job success", value: `${animatedStats.success}%` },
+  ];
 
-        <div className="container mx-auto grid grid-cols-1 md:grid-cols-2 gap-16 items-center py-24 px-4">
+  return (
+    <div className="bg-white">
+      {/* HERO */}
+      <section className="relative overflow-hidden border-b border-line bg-gradient-to-b from-brand-50/70 via-white to-white">
+        <div className="pointer-events-none absolute inset-0 bg-dot-grid [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]" aria-hidden="true" />
+        <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.15fr_1fr] lg:gap-12 xl:gap-16 lg:px-8 lg:pb-24 lg:pt-20">
           <motion.div
-            className="z-10"
-            initial={{ opacity: 0, y: 40 }}
+            initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
           >
-            <h1 className="text-5xl md:text-6xl font-extrabold leading-tight text-slate-900 mb-6 drop-shadow-sm">
-              Find Talent.<span className="text-blue-600"> Get Work.</span>
-              <br /> Build Your Career.
+            <Link
+              to="/security"
+              className="group inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white py-1 pl-1 pr-3 text-xs font-medium text-brand-800 shadow-sm transition-colors hover:border-brand-300"
+            >
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-white">
+                <Lock size={11} /> New
+              </span>
+              Your data is now encrypted at rest
+              <ChevronRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+            </Link>
+
+            <h1 className="mt-6 font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-ink sm:text-5xl xl:text-6xl">
+              Find talent.{" "}
+              <span className="text-brand-600">Get work.</span>
+              <br className="hidden sm:block" /> Build your career.
             </h1>
 
-            <p className="text-lg text-gray-600 mb-6 max-w-md">
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-muted">
               The easiest way to hire skilled freelancers or find remote jobs across Bangladesh.
             </p>
 
-            <div className="mb-8 max-w-lg">
+            <div className="mt-8 max-w-xl">
               <SearchBar placeholder="Search for services, freelancers, jobs..." />
             </div>
 
-            {!user ? (
-              <div className="flex flex-wrap gap-4">
-                <motion.div whileHover={{ scale: 1.07 }} whileTap={{ scale: 0.95 }}>
-                  <Link
-                    to="/signup?role=buyer"
-                    className="px-6 py-3 rounded-lg font-semibold bg-blue-600 text-white shadow-md hover:bg-blue-700 transition inline-flex items-center gap-2"
-                  >
-                    Hire Talent <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </motion.div>
-
-                <motion.div whileHover={{ scale: 1.07 }} whileTap={{ scale: 0.95 }}>
-                  <Link
-                    to="/signup?role=seller"
-                    className="px-6 py-3 rounded-lg font-semibold border-2 border-blue-600 text-blue-600 hover:bg-blue-50 transition inline-flex items-center gap-2"
-                  >
-                    Start Freelancing <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </motion.div>
-              </div>
-            ) : (
-              <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                <Link
+            <div className="mt-6 flex flex-wrap gap-3">
+              {!user ? (
+                <>
+                  <Button as={Link} to="/signup?role=buyer" size="lg" rightIcon={<ArrowRight size={18} />}>
+                    Hire Talent
+                  </Button>
+                  <Button as={Link} to="/signup?role=seller" size="lg" variant="outline" rightIcon={<ArrowRight size={18} />}>
+                    Start Freelancing
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  as={Link}
                   to={user.role === "seller" ? "/seller-dashboard" : "/client-dashboard"}
-                  className="px-6 py-3 rounded-lg font-semibold bg-blue-600 text-white shadow-md hover:bg-blue-700 transition inline-flex items-center gap-2"
+                  size="lg"
+                  rightIcon={<ArrowRight size={18} />}
                 >
-                  Go to Dashboard <ArrowRight className="w-4 h-4" />
-                </Link>
-              </motion.div>
-            )}
+                  Go to Dashboard
+                </Button>
+              )}
+            </div>
+
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-muted">
+              {["Escrow-protected payments", "bKash & Nagad", "Encrypted messages"].map((t) => (
+                <li key={t} className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={16} className="text-brand-600" /> {t}
+                </li>
+              ))}
+            </ul>
           </motion.div>
 
+          {/* Product preview (decorative) */}
           <motion.div
-            className="hidden md:block relative"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1 }}
+            className="relative mx-auto hidden w-full max-w-md md:block"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.1, ease: "easeOut" }}
+            aria-hidden="true"
           >
-            <img
-              src={hero}
-              alt="Freelancing"
-              className="w-full mt-[100px] rounded-2xl drop-shadow-xl hover:scale-105 transition-transform duration-700"
-            />
+            <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-brand-100 via-brand-50 to-transparent blur-2xl" />
+
+            {/* Job card */}
+            <div className="rounded-2xl border border-line bg-white p-5 shadow-raised">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                    <Briefcase size={18} />
+                  </span>
+                  <div>
+                    <p className="font-display font-semibold text-ink">Bangla e-commerce website</p>
+                    <p className="text-xs text-ink-subtle">Posted 12 min ago · Dhaka</p>
+                  </div>
+                </div>
+                <Badge variant="success" dot>Open</Badge>
+              </div>
+              <p className="mt-3 text-sm text-ink-muted">React storefront with bKash checkout and a Bangla/English toggle.</p>
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {["React", "Node.js", "bKash API"].map((s) => (
+                  <span key={s} className="rounded-md bg-surface-sunken px-2 py-0.5 text-xs font-medium text-ink-muted">{s}</span>
+                ))}
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
+                <span className="font-display text-lg font-bold text-ink">৳45,000</span>
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted">
+                  <Users size={14} /> 8 proposals
+                </span>
+              </div>
+            </div>
+
+            {/* Chat bubble */}
+            <div className="relative -mt-3 ml-10 mr-[-1rem] rounded-2xl border border-line bg-white p-4 shadow-raised">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Avatar name="Afia T" size="sm" />
+                  <span className="text-sm font-semibold text-ink">Afia T.</span>
+                </div>
+                <Badge variant="brand" icon={<Lock size={11} />}>Encrypted</Badge>
+              </div>
+              <div className="mt-3 space-y-2">
+                <p className="w-fit max-w-[85%] rounded-2xl rounded-tl-sm bg-surface-sunken px-3 py-2 text-sm text-ink">
+                  I can deliver the first version by Thursday.
+                </p>
+                <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-brand-600 px-3 py-2 text-sm text-white">
+                  Perfect, I've funded the escrow.
+                </p>
+              </div>
+            </div>
+
+            {/* Payment toast */}
+            <div className="relative -mt-5 ml-[-1.5rem] flex w-fit items-center gap-3 rounded-xl border border-line bg-white px-4 py-3 shadow-raised">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-white">
+                <Wallet size={16} />
+              </span>
+              <div>
+                <p className="text-xs text-ink-subtle">Payment released</p>
+                <p className="font-display text-sm font-bold text-ink">৳5,000</p>
+              </div>
+            </div>
           </motion.div>
         </div>
       </section>
 
       {/* LIVE ACTIVITY */}
-      <section className="py-8 bg-white border-y border-gray-200">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-center gap-8 overflow-hidden">
+      <section className="border-b border-line bg-surface-muted" aria-label="Recent activity">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:gap-8 lg:px-8">
+          <span className="inline-flex shrink-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand-700">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full rounded-full bg-brand-400 opacity-60 motion-safe:animate-ping" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-500" />
+            </span>
+            Live
+          </span>
+          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-x-8">
             {liveActivity.map((activity, idx) => (
-              <motion.div
+              <motion.p
                 key={idx}
-                initial={{ opacity: 0, x: -20 }}
+                initial={{ opacity: 0, x: -12 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.2 }}
-                className="flex items-center gap-3 text-sm"
+                transition={{ delay: idx * 0.15 }}
+                className="text-sm text-ink"
               >
-                <span className="text-2xl">{activity.icon}</span>
-                <div>
-                  <p className="text-gray-700 font-medium">{activity.text}</p>
-                  <p className="text-xs text-gray-500">{activity.time}</p>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CATEGORIES */}
-      <section className="py-20 bg-gradient-to-b from-white to-gray-50">
-        <div className="container mx-auto px-4">
-          <motion.div
-            className="text-center mb-12"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <h2 className="text-4xl font-bold text-gray-900 mb-4">
-              Popular <span className="text-blue-600">Categories</span>
-            </h2>
-            <p className="text-gray-600 max-w-2xl mx-auto">
-              Explore services across various categories
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
-            {categories.map((cat, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: idx * 0.1 }}
-                whileHover={{ y: -5 }}
-                className="group h-full"
-              >
-                <Link to="/gigs" className="block h-full">
-                  <div className="bg-white rounded-xl p-6 shadow-md hover:shadow-xl transition-all border border-gray-100 text-center h-full flex flex-col justify-center">
-                    <div className={`w-14 h-14 mx-auto mb-4 rounded-full bg-gradient-to-br ${cat.color} flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
-                      <cat.icon className="w-7 h-7 text-white" />
-                    </div>
-                    <h3 className="font-semibold text-gray-900 mb-1">{cat.name}</h3>
-                    <p className="text-xs text-gray-500">{cat.count}</p>
-                  </div>
-                </Link>
-              </motion.div>
+                <span className="font-medium">{activity.text}</span>
+                <span className="ml-2 text-xs text-ink-subtle">{activity.time}</span>
+              </motion.p>
             ))}
           </div>
         </div>
       </section>
 
       {/* STATS */}
-      <section className="py-16 bg-gradient-to-r from-blue-600 to-purple-600 text-white">
-        <div className="container mx-auto px-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            <motion.div initial={{ scale: 0 }} whileInView={{ scale: 1 }} viewport={{ once: true }}>
-              <div className="text-4xl md:text-5xl font-bold mb-2">{animatedStats.freelancers.toLocaleString()}+</div>
-              <div className="text-blue-100">Freelancers</div>
-            </motion.div>
-            <motion.div initial={{ scale: 0 }} whileInView={{ scale: 1 }} viewport={{ once: true }} transition={{ delay: 0.1 }}>
-              <div className="text-4xl md:text-5xl font-bold mb-2">{animatedStats.jobs.toLocaleString()}+</div>
-              <div className="text-blue-100">Jobs Posted</div>
-            </motion.div>
-            <motion.div initial={{ scale: 0 }} whileInView={{ scale: 1 }} viewport={{ once: true }} transition={{ delay: 0.2 }}>
-              <div className="text-4xl md:text-5xl font-bold mb-2">৳{(animatedStats.paid / 1000000).toFixed(1)}M+</div>
-              <div className="text-blue-100">Paid</div>
-            </motion.div>
-            <motion.div initial={{ scale: 0 }} whileInView={{ scale: 1 }} viewport={{ once: true }} transition={{ delay: 0.3 }}>
-              <div className="text-4xl md:text-5xl font-bold mb-2">{animatedStats.success}%</div>
-              <div className="text-blue-100">Job Success</div>
-            </motion.div>
-          </div>
+      <section className="border-b border-line bg-white">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 px-4 sm:px-6 md:grid-cols-4 lg:px-8">
+          {statItems.map((s, i) => (
+            <div
+              key={s.label}
+              className={cn(
+                "px-4 py-8 text-center",
+                i % 2 === 1 && "border-l border-line",
+                i >= 2 && "border-t border-line md:border-t-0",
+                i === 2 && "md:border-l"
+              )}
+            >
+              <div className="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums sm:text-4xl">{s.value}</div>
+              <div className="mt-1 text-sm text-ink-muted">{s.label}</div>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* HOW IT WORKS */}
-      <section id="how-it-works" className="py-20 bg-white">
-        <div className="container mx-auto px-4">
-          <motion.h2
-            className="text-4xl font-bold text-center text-gray-900 mb-16"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            How It <span className="text-blue-600">Works</span>
-          </motion.h2>
+      {/* CATEGORIES */}
+      <section className="bg-surface-muted py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeading eyebrow="Explore" title="Popular categories" subtitle="Explore services across various categories" />
 
-          <div className="grid md:grid-cols-2 gap-12 max-w-5xl mx-auto">
-            {/* For Clients */}
-            <div className="bg-gradient-to-br from-blue-50 to-white rounded-2xl p-8 border border-blue-100">
-              <h3 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-                <Users className="w-6 h-6 text-blue-600" />
-                For Clients
-              </h3>
-              <div className="space-y-4">
-                {howItWorks.clients.map((item, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={{ opacity: 0, x: -20 }}
-                    whileInView={{ opacity: 1, x: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: idx * 0.1 }}
-                    className="flex items-start gap-4"
-                  >
-                    <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold flex-shrink-0">
-                      {item.step}
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-gray-900">{item.title}</h4>
-                      <p className="text-sm text-gray-600">{item.desc}</p>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-
-            {/* For Freelancers */}
-            <div className="bg-gradient-to-br from-purple-50 to-white rounded-2xl p-8 border border-purple-100">
-              <h3 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-                <Briefcase className="w-6 h-6 text-purple-600" />
-                For Freelancers
-              </h3>
-              <div className="space-y-4">
-                {howItWorks.freelancers.map((item, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={{ opacity: 0, x: 20 }}
-                    whileInView={{ opacity: 1, x: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: idx * 0.1 }}
-                    className="flex items-start gap-4"
-                  >
-                    <div className="w-10 h-10 rounded-full bg-purple-600 text-white flex items-center justify-center font-bold flex-shrink-0">
-                      {item.step}
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-gray-900">{item.title}</h4>
-                      <p className="text-sm text-gray-600">{item.desc}</p>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* BANGLADESH HIGHLIGHT */}
-      <section className="py-16 bg-gradient-to-r from-green-50 to-emerald-50">
-        <div className="container mx-auto px-4 text-center">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-          >
-            <h2 className="text-4xl font-bold text-gray-900 mb-6">
-              Built for Bangladesh 🇧🇩
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto">
-              {/* Card 1 */}
-              <div className="h-48 card-slide">
-                <div className="card-slide-content">
-                  <DollarSign className="w-8 h-8 mx-auto mb-2 text-green-600" />
-                  <h4 className="font-semibold text-gray-900 mb-1">Local Payments</h4>
-                  <p className="text-sm text-gray-600">bKash, Nagad supported</p>
-                </div>
-                <div className="card-slide-overlay">
-                  <p className="text-sm leading-relaxed">
-                    💳 bKash integration<br />
-                    📱 Nagad payments<br />
-                    🔒 Secure transactions<br />
-                    ✅ Instant processing
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 2 */}
-              <div className="h-48 card-slide">
-                <div className="card-slide-content">
-                  <Clock className="w-8 h-8 mx-auto mb-2 text-blue-600" />
-                  <h4 className="font-semibold text-gray-900 mb-1">BD Time Support</h4>
-                  <p className="text-sm text-gray-600">Working hours aligned</p>
-                </div>
-                <div className="card-slide-overlay">
-                  <p className="text-sm leading-relaxed">
-                    🕐 BD timezone matching<br />
-                    ⏰ Local work hours<br />
-                    📅 Holiday awareness<br />
-                    🌍 Perfect scheduling
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 3 */}
-              <div className="h-48 card-slide">
-                <div className="card-slide-content">
-                  <Globe className="w-8 h-8 mx-auto mb-2 text-purple-600" />
-                  <h4 className="font-semibold text-gray-900 mb-1">Bangla-friendly</h4>
-                  <p className="text-sm text-gray-600">Easy to use interface</p>
-                </div>
-                <div className="card-slide-overlay">
-                  <p className="text-sm leading-relaxed">
-                    🇧🇩 Bangla language support<br />
-                    🎨 Localized design<br />
-                    📱 Mobile-first approach<br />
-                    ✨ Intuitive navigation
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 4 */}
-              <div className="h-48 card-slide">
-                <div className="card-slide-content">
-                  <Users className="w-8 h-8 mx-auto mb-2 text-orange-600" />
-                  <h4 className="font-semibold text-gray-900 mb-1">Real Local Talent</h4>
-                  <p className="text-sm text-gray-600">Verified Bangladeshi pros</p>
-                </div>
-                <div className="card-slide-overlay">
-                  <p className="text-sm leading-relaxed">
-                    ✅ Identity verified<br />
-                    🎓 Skill assessed<br />
-                    🏆 Quality guaranteed<br />
-                    💼 Professional network
-                  </p>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* FEATURES */}
-      <section className="py-24 bg-gradient-to-b from-white to-blue-50">
-        <div className="container mx-auto px-4 text-center">
-          <motion.h2
-            className="text-4xl font-bold text-slate-800 mb-16"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-          >
-            Why Choose <span className="text-blue-600">KAAJ KAAM?</span>
-          </motion.h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {/* Card 1 */}
-            <div className="h-64 card-slide">
-              <div className="card-slide-content">
-                <Briefcase className="mx-auto text-blue-600 w-12 h-12 mb-4" />
-                <h3 className="text-xl font-semibold mb-2">Verified Freelancers</h3>
-                <p className="text-gray-600">
-                  Work with trusted professionals from Bangladesh.
-                </p>
-              </div>
-              <div className="card-slide-overlay">
-                <p className="text-sm leading-relaxed">
-                  ✓ Identity verified<br />
-                  ✓ Skill assessments completed<br />
-                  ✓ Portfolio reviewed<br />
-                  ✓ Proven track records
-                </p>
-              </div>
-            </div>
-
-            {/* Card 2 */}
-            <div className="h-64 card-slide">
-              <div className="card-slide-content">
-                <Shield className="mx-auto text-blue-600 w-12 h-12 mb-4" />
-                <h3 className="text-xl font-semibold mb-2">Secure Payments</h3>
-                <p className="text-gray-600">
-                  Escrow protection until job completion.
-                </p>
-              </div>
-              <div className="card-slide-overlay">
-                <p className="text-sm leading-relaxed">
-                  💰 Payment held in escrow<br />
-                  🔒 Released after approval<br />
-                  🛡️ Full refund protection<br />
-                  ✅ Secure transactions
-                </p>
-              </div>
-            </div>
-
-            {/* Card 3 */}
-            <div className="h-64 card-slide">
-              <div className="card-slide-content">
-                <MessageSquare className="mx-auto text-blue-600 w-12 h-12 mb-4" />
-                <h3 className="text-xl font-semibold mb-2">Real-time Chat</h3>
-                <p className="text-gray-600">
-                  Communicate instantly with clients or freelancers.
-                </p>
-              </div>
-              <div className="card-slide-overlay">
-                <p className="text-sm leading-relaxed">
-                  💬 Instant messaging<br />
-                  📎 File sharing<br />
-                  🔔 Live notifications<br />
-                  👥 Seamless collaboration
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* TESTIMONIALS */}
-      <section className="py-20 bg-white">
-        <div className="container mx-auto px-4">
-          <motion.h2
-            className="text-4xl font-bold text-center text-gray-900 mb-12"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            What Our <span className="text-blue-600">Users Say</span>
-          </motion.h2>
-          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-            {testimonials.map((item, idx) => (
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {categories.map((cat, idx) => (
               <motion.div
                 key={idx}
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ delay: idx * 0.1 }}
-                className="bg-gradient-to-br from-blue-50 to-white rounded-xl p-6 border border-blue-100"
+                transition={{ delay: idx * 0.05 }}
               >
-                <div className="flex mb-3">
-                  {[...Array(item.rating)].map((_, i) => (
-                    <Star key={i} className="w-5 h-5 text-yellow-500 fill-yellow-500" />
-                  ))}
-                </div>
-                <p className="text-gray-700 mb-4 italic">"{item.text}"</p>
-                <div className="flex items-center gap-2">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white font-bold">
-                    {item.author.charAt(0)}
-                  </div>
-                  <div>
-                    <p className="font-semibold text-gray-900">{item.author}</p>
-                    <p className="text-xs text-gray-500">{item.role}</p>
-                  </div>
-                </div>
+                <Link
+                  to="/gigs"
+                  className="group flex h-full flex-col rounded-xl border border-line bg-white p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+                    <cat.icon className="h-5 w-5" />
+                  </span>
+                  <h3 className="mt-4 text-sm font-semibold text-ink">{cat.name}</h3>
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-subtle">
+                    {cat.count}
+                    <ArrowRight size={12} className="opacity-0 transition-opacity group-hover:opacity-100" />
+                  </p>
+                </Link>
               </motion.div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* SAFETY SECTION */}
-      <section className="py-16 bg-gradient-to-br from-gray-50 to-white">
-        <div className="container mx-auto px-4 text-center max-w-4xl">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <Shield className="w-16 h-16 mx-auto mb-6 text-blue-600" />
-            <h2 className="text-3xl font-bold text-gray-900 mb-4">
-              Your Safety is Our Priority
+      {/* HOW IT WORKS */}
+      <section id="how-it-works" className="scroll-mt-20 bg-white py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeading eyebrow="How it works" title="From idea to paid, in four steps" />
+
+          <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
+            {[
+              { title: "For Clients", icon: Users, items: howItWorks.clients },
+              { title: "For Freelancers", icon: Briefcase, items: howItWorks.freelancers },
+            ].map((group) => (
+              <motion.div key={group.title} {...reveal} className="rounded-2xl border border-line bg-surface-muted/60 p-6 sm:p-8">
+                <h3 className="flex items-center gap-2.5 font-display text-xl font-bold text-ink">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-brand-700 shadow-card ring-1 ring-line">
+                    <group.icon className="h-5 w-5" />
+                  </span>
+                  {group.title}
+                </h3>
+                <ol className="relative mt-6 space-y-5">
+                  <span className="absolute bottom-4 left-[17px] top-4 w-px bg-line-strong" aria-hidden="true" />
+                  {group.items.map((item, idx) => (
+                    <li key={idx} className="relative flex items-start gap-4">
+                      <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 font-display text-sm font-bold text-white ring-4 ring-surface-muted">
+                        {item.step}
+                      </span>
+                      <div className="pt-1">
+                        <h4 className="font-semibold text-ink">{item.title}</h4>
+                        <p className="text-sm text-ink-muted">{item.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* BUILT FOR BANGLADESH */}
+      <section className="border-y border-line bg-surface-muted py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeading
+            eyebrow="Local first"
+            title={<>Built for Bangladesh <span className="ml-1 inline-block h-3 w-3 rounded-full bg-accent-500 align-middle" aria-hidden="true" /></>}
+            subtitle="Payments, hours and language that fit how people here actually work."
+          />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {localFeatures.map((f) => (
+              <motion.div key={f.title} {...reveal} className="rounded-xl border border-line bg-white p-6 shadow-card">
+                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                  <f.icon className="h-5 w-5" />
+                </span>
+                <h3 className="mt-4 font-semibold text-ink">{f.title}</h3>
+                <p className="text-sm text-ink-muted">{f.desc}</p>
+                <ul className="mt-4 space-y-1.5 border-t border-line pt-4">
+                  {f.points.map((p) => (
+                    <li key={p} className="flex items-center gap-2 text-sm text-ink-muted">
+                      <CheckCircle2 size={14} className="shrink-0 text-brand-600" /> {p}
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* WHY CHOOSE */}
+      <section className="bg-white py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeading eyebrow="Why KAAJ KAAM" title="A marketplace you can trust" />
+          <div className="grid gap-6 md:grid-cols-3">
+            {whyChoose.map((f) => (
+              <motion.div key={f.title} {...reveal} className="flex flex-col rounded-2xl border border-line bg-white p-6 shadow-card sm:p-8">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
+                  <f.icon className="h-6 w-6" />
+                </span>
+                <h3 className="mt-5 font-display text-xl font-semibold text-ink">{f.title}</h3>
+                <p className="mt-1 text-ink-muted">{f.desc}</p>
+                <ul className="mt-5 grid grid-cols-1 gap-2">
+                  {f.points.map((p) => (
+                    <li key={p} className="flex items-center gap-2 text-sm text-ink">
+                      <CheckCircle2 size={16} className="shrink-0 text-brand-600" /> {p}
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* SECURITY / TRUST */}
+      <section className="relative overflow-hidden bg-brand-950 py-16 text-white sm:py-20">
+        <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(rgba(255,255,255,0.08)_1px,transparent_1px)] [background-size:22px_22px]" aria-hidden="true" />
+        <div className="relative mx-auto grid max-w-7xl gap-x-12 gap-y-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.3fr] lg:px-8">
+          <motion.div {...reveal}>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-brand-100 ring-1 ring-inset ring-white/15">
+              <ShieldCheck size={14} /> Your safety is our priority
+            </span>
+            <h2 className="mt-4 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              Your data is encrypted at rest. Not just in transit.
             </h2>
-            <div className="grid md:grid-cols-3 gap-6 mt-8">
-              <div className="bg-white rounded-xl p-6 shadow-md">
-                <CheckCircle className="w-8 h-8 mx-auto mb-2 text-green-600" />
-                <h4 className="font-semibold mb-1">Dispute Support</h4>
-                <p className="text-sm text-gray-600">24/7 resolution assistance</p>
+            <p className="mt-4 text-lg leading-relaxed text-brand-100/90">
+              Even if someone copied our database, your profile, messages and posts would be unreadable without the keys.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button as={Link} to="/security" variant="inverse" size="lg" rightIcon={<ArrowRight size={18} />}>
+                How we protect your data
+              </Button>
+            </div>
+          </motion.div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {securityPoints.map((p, i) => (
+              <motion.div
+                key={p.title}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.08 }}
+                className="rounded-2xl bg-white/[0.06] p-6 ring-1 ring-inset ring-white/10"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-500/20 text-brand-200 ring-1 ring-inset ring-brand-400/30">
+                  <p.icon size={20} />
+                </span>
+                <h3 className="mt-4 font-display text-lg font-semibold text-white">{p.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-brand-100/85">{p.desc}</p>
+              </motion.div>
+            ))}
+          </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-2">
+            {[
+              { icon: Scale, title: "Dispute Support", desc: "24/7 resolution assistance" },
+              { icon: Shield, title: "Escrow Protection", desc: "Secure payment holding" },
+              { icon: BadgeCheck, title: "Verified Users Only", desc: "KYC verified members" },
+            ].map((s) => (
+              <div key={s.title} className="flex items-start gap-3 rounded-xl bg-white/5 p-3 ring-1 ring-inset ring-white/10">
+                <s.icon size={18} className="mt-0.5 shrink-0 text-brand-300" />
+                <div>
+                  <p className="text-sm font-semibold text-white">{s.title}</p>
+                  <p className="text-xs text-brand-100/80">{s.desc}</p>
+                </div>
               </div>
-              <div className="bg-white rounded-xl p-6 shadow-md">
-                <Shield className="w-8 h-8 mx-auto mb-2 text-blue-600" />
-                <h4 className="font-semibold mb-1">Escrow Protection</h4>
-                <p className="text-sm text-gray-600">Secure payment holding</p>
-              </div>
-              <div className="bg-white rounded-xl p-6 shadow-md">
-                <CheckCircle className="w-8 h-8 mx-auto mb-2 text-purple-600" />
-                <h4 className="font-semibold mb-1">Verified Users Only</h4>
-                <p className="text-sm text-gray-600">KYC verified members</p>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* TESTIMONIALS */}
+      <section className="bg-surface-muted py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeading eyebrow="Testimonials" title="What our users say" />
+          <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-3">
+            {testimonials.map((item, idx) => (
+              <motion.figure
+                key={idx}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: idx * 0.08 }}
+                className="flex flex-col rounded-2xl border border-line bg-white p-6 shadow-card"
+              >
+                <div className="flex gap-0.5" aria-label={`${item.rating} out of 5 stars`}>
+                  {[...Array(item.rating)].map((_, i) => (
+                    <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  ))}
+                </div>
+                <blockquote className="mt-4 flex-1 text-lg leading-relaxed text-ink">"{item.text}"</blockquote>
+                <figcaption className="mt-6 flex items-center gap-3 border-t border-line pt-4">
+                  <Avatar name={item.author} size="md" />
+                  <div>
+                    <p className="text-sm font-semibold text-ink">{item.author}</p>
+                    <p className="text-xs text-ink-subtle">{item.role}</p>
+                  </div>
+                </figcaption>
+              </motion.figure>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA */}
+      <section className="bg-white py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <motion.div
+            {...reveal}
+            className="relative overflow-hidden rounded-3xl bg-brand-700 px-6 py-12 text-center shadow-raised sm:px-12 sm:py-16"
+          >
+            <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand-500/40 blur-3xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-900/50 blur-3xl" aria-hidden="true" />
+            <div className="relative">
+              <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">Ready to get started?</h2>
+              <p className="mx-auto mt-4 max-w-xl text-lg text-brand-100">
+                Join thousands of successful freelancers and clients on Bangladesh's #1 remote work platform
+              </p>
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                <Button as={Link} to="/signup" variant="inverse" size="lg" rightIcon={<Sparkles size={18} />}>
+                  Join now — it's free
+                </Button>
+                <Button
+                  as={Link}
+                  to="/gigs"
+                  size="lg"
+                  className="border border-white/30 bg-transparent text-white shadow-none hover:bg-white/10 active:bg-white/15"
+                  rightIcon={<ChevronRight size={18} />}
+                >
+                  Browse services
+                </Button>
               </div>
             </div>
           </motion.div>
         </div>
       </section>
-
-      {/* CTA */}
-      <section className="py-20 bg-gradient-to-r from-blue-600 to-purple-600 text-center text-white">
-        <motion.h2
-          className="text-3xl md:text-4xl font-bold mb-4"
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-        >
-          Ready to Get Started?
-        </motion.h2>
-
-        <motion.p
-          className="text-lg text-blue-100 mb-8 max-w-xl mx-auto px-4"
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7 }}
-        >
-          Join thousands of successful freelancers and clients on Bangladesh's #1 remote work platform
-        </motion.p>
-
-        <motion.div
-          className="flex flex-wrap gap-4 justify-center px-4"
-          whileHover={{ scale: 1.06 }}
-          whileTap={{ scale: 0.95 }}
-        >
-          <Link
-            to="/signup"
-            className="bg-white hover:bg-gray-100 text-blue-600 px-8 py-4 rounded-xl font-bold transition shadow-xl inline-flex items-center gap-2"
-          >
-            Join Now — It's Free <Sparkles className="w-5 h-5" />
-          </Link>
-          <Link
-            to="/gigs"
-            className="bg-transparent border-2 border-white hover:bg-white/10 text-white px-8 py-4 rounded-xl font-bold transition inline-flex items-center gap-2"
-          >
-            Browse Services <ChevronRight className="w-5 h-5" />
-          </Link>
-        </motion.div>
-      </section>
-
-      {/* FOOTER */}
-      <footer className="footer bg-gradient-to-br from-gray-900 to-gray-800 text-gray-300 py-14">
-        <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-10">
-            <div>
-              <h3 className="text-2xl font-bold mb-3 text-white flex items-center gap-2">
-                <Briefcase className="w-6 h-6 text-blue-500" />
-                KAAJ KAAM
-              </h3>
-              <p className="text-sm text-gray-400 mb-4">Bangladesh's #1 Remote Work Platform</p>
-              <p className="text-xs text-gray-500">Connecting talent with opportunity since 2024</p>
-            </div>
-
-            <div>
-              <h4 className="font-semibold mb-3 text-white">For Clients</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to={user ? "/post-job" : "/login"} className="hover:text-blue-400 transition">Post a Job</Link></li>
-                <li><Link to="/gigs" className="hover:text-blue-400 transition">Browse Freelancers</Link></li>
-                <li><a href="#how-it-works" className="hover:text-blue-400 transition cursor-pointer">How It Works</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold mb-3 text-white">For Freelancers</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to={user ? "/jobs" : "/login"} className="hover:text-blue-400 transition">Find Jobs</Link></li>
-                {user?.role === 'seller' && (
-                  <li><Link to="/create-gig" className="hover:text-blue-400 transition">Create Gig</Link></li>
-                )}
-                {!user && (
-                  <li><Link to="/login" className="hover:text-blue-400 transition">Create Gig</Link></li>
-                )}
-                <li><a href="#how-it-works" className="hover:text-blue-400 transition cursor-pointer">How It Works</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold mb-3 text-white">Company</h4>
-              <ul className="space-y-2 text-sm">
-                <li><button className="hover:text-blue-400 transition">About Us</button></li>
-                <li><button className="hover:text-blue-400 transition">Contact</button></li>
-                <li><button className="hover:text-blue-400 transition">Trust & Safety</button></li>
-                <li><button className="hover:text-blue-400 transition">FAQ</button></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="border-t border-gray-700 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-            <div className="text-sm text-gray-400 text-center md:text-left">
-              © 2025 KAAJ KAAM • All Rights Reserved
-            </div>
-            <div className="flex gap-6 text-sm">
-              <button className="hover:text-blue-400 transition">Privacy Policy</button>
-              <button className="hover:text-blue-400 transition">Terms of Service</button>
-              <button className="hover:text-blue-400 transition">Refund Policy</button>
-            </div>
-          </div>
-
-          <div className="text-center mt-6 text-xs text-gray-500">
-            🇧🇩 Made with ❤️ in Bangladesh • BD Time: {new Date().toLocaleString("en-US", { timeZone: "Asia/Dhaka", hour: '2-digit', minute: '2-digit' })}
-          </div>
-        </div>
-      </footer>
-    </>
+    </div>
   );
 }

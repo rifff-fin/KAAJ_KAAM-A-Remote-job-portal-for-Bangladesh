@@ -1,149 +1,188 @@
 // src/components/Login.jsx
-import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+// Step 1: email + password + Turnstile → POST /auth/login (no session yet).
+// Step 2: the 6-digit code → POST /auth/2fa/verify → session cookie + CSRF token.
+import { useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { LogIn, Mail } from 'lucide-react';
 import API from '../api';
-import { setAuthData } from '../utils/auth';
-import Toast from './Toast';
+import { useAuth } from '../context/AuthContext';
+import { Alert, Button, Input } from './ui';
+import AuthLayout from './auth/AuthLayout';
+import CodeVerification from './auth/CodeVerification';
+import PasswordInput from './auth/PasswordInput';
+import TurnstileWidget from './auth/TurnstileWidget';
+import { errorCode, errorMessage, errorStatus } from './auth/errors';
+import { minutesLabel, retryAfterSeconds, roleHome, safeNext } from './auth/redirects';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
+  const { completeLogin } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
+  const [alert, setAlert] = useState(
+    next ? { variant: 'info', message: 'Please sign in to continue.' } : null
+  );
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState(null);
   const [turnstileToken, setTurnstileToken] = useState(null);
   const turnstileRef = useRef(null);
-  const navigate = useNavigate();
+  const [challenge, setChallenge] = useState(null);
 
-  // Cloudflare Turnstile Site Key
-  const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '1x00000000000000000000AA';
+  const finish = (data) => {
+    completeLogin(data.user, data.csrfToken);
+    navigate(next || roleHome(data.user), { replace: true });
+  };
 
-  // Setup Turnstile widget
-  useEffect(() => {
-    // Wait for Turnstile script to load
-    const checkTurnstile = setInterval(() => {
-      if (window.turnstile && turnstileRef.current) {
-        clearInterval(checkTurnstile);
-        
-        // Render Turnstile widget
-        window.turnstile.render(turnstileRef.current, {
-          sitekey: TURNSTILE_SITE_KEY,
-          callback: (token) => {
-            setTurnstileToken(token);
-          },
-          theme: 'light',
-        });
-      }
-    }, 100);
-
-    return () => {
-      clearInterval(checkTurnstile);
-      if (window.turnstile && turnstileRef.current) {
-        window.turnstile.remove(turnstileRef.current);
-      }
-    };
-  }, []);
-
-  // Validation similar to Signup
   const validate = () => {
-    const newErrors = {};
-    if (!form.email.trim()) newErrors.email = "Email required";
-    else if (!form.email.includes("@")) newErrors.email = "Enter valid email";
+    const e = {};
+    if (!form.email.trim()) e.email = 'Enter your email address';
+    else if (!EMAIL_RE.test(form.email.trim())) e.email = 'Enter a valid email address';
+    if (!form.password) e.password = 'Enter your password';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
 
-    if (!form.password) newErrors.password = "Password required";
-    setErrors(newErrors);
-
-    return Object.keys(newErrors).length === 0;
+  const loginError = (err) => {
+    const status = errorStatus(err);
+    const code = errorCode(err);
+    const data = err.response?.data || {};
+    if (status === 423 || code === 'ACCOUNT_LOCKED') {
+      const s = retryAfterSeconds(err);
+      return {
+        variant: 'error',
+        title: 'Account temporarily locked',
+        message: `Too many failed sign-in attempts. Try again${s ? ` in ${minutesLabel(s)}` : ' later'}.`,
+      };
+    }
+    if (code === 'ACCOUNT_SUSPENDED') {
+      return {
+        variant: 'error',
+        title: 'Account suspended',
+        message: data.message || 'This account has been suspended. Contact support if you think this is a mistake.',
+      };
+    }
+    if (status === 401) return { variant: 'error', message: 'Invalid email or password.' };
+    return { variant: 'error', message: errorMessage(err, 'Sign-in failed. Please try again.') };
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!validate()) return; // stop if validation fails
-
-    // Check if Turnstile token exists
+    setAlert(null);
+    if (!validate()) return;
     if (!turnstileToken) {
-      setToast({ message: 'Please complete the security check', type: 'error' });
+      setAlert({ variant: 'warning', message: 'Please complete the security check.' });
       return;
     }
 
     setLoading(true);
     try {
-      // Explicitly send fields to backend including Turnstile token
-      const res = await API.post('/auth/login', {
-        email: form.email.trim(),
-        password: form.password,
-        turnstileToken: turnstileToken,
+      const { data } = await API.post(
+        '/auth/login',
+        { email: form.email.trim(), password: form.password, turnstileToken },
+        { skipAuthRedirect: true }
+      );
+      if (data?.user && !data.mfaRequired) {
+        finish(data);
+        return;
+      }
+      setChallenge({
+        challengeId: data.challengeId,
+        method: data.method,
+        destination: data.destination,
+        devCode: data.devCode,
       });
-
-      // Save token and user
-      setAuthData(res.data.token, res.data.user);
-
-      setToast({ message: `Welcome back, ${res.data.user.name}!`, type: 'success' });
-      setTimeout(() => navigate('/'), 2000); // redirect to dashboard/home
     } catch (err) {
-      setToast({ message: err.response?.data?.message || "Login failed", type: 'error' });
+      setAlert(loginError(err));
+      turnstileRef.current?.reset(); // Turnstile tokens are single-use
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-blue-50">
-      {/* Toast Notification */}
-      {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
+  const backToStepOne = (message) => {
+    setChallenge(null);
+    setForm((f) => ({ ...f, password: '' }));
+    setTurnstileToken(null);
+    setAlert(message ? { variant: 'warning', message } : null);
+  };
+
+  if (challenge) {
+    return (
+      <AuthLayout>
+        <CodeVerification
+          challenge={challenge}
+          purpose="login"
+          onVerified={finish}
+          onRestart={backToStepOne}
+          onBack={() => backToStepOne(null)}
         />
+      </AuthLayout>
+    );
+  }
+
+  return (
+    <AuthLayout
+      footer={(
+        <>
+          New to KAAJ KAAM?{' '}
+          <Link to="/signup" className="font-medium text-brand-700 hover:text-brand-800">Create an account</Link>
+        </>
+      )}
+    >
+      <div className="mb-6 text-center">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink">Welcome back</h1>
+        <p className="mt-1.5 text-sm text-ink-muted">Sign in to your account. We&apos;ll ask for a one-time code next.</p>
+      </div>
+
+      {alert && (
+        <Alert variant={alert.variant} title={alert.title} onClose={() => setAlert(null)} className="mb-5">
+          {alert.message}
+        </Alert>
       )}
 
-      <div className="bg-white rounded-2xl p-8 w-full max-w-md shadow-xl">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <Input
+          label="Email"
+          type="email"
+          autoComplete="username"
+          inputMode="email"
+          placeholder="you@example.com"
+          leftIcon={<Mail size={16} aria-hidden="true" />}
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          error={errors.email}
+          autoFocus
+        />
 
-        <h2 className="text-center text-3xl font-bold mb-6">Login</h2>
+        <PasswordInput
+          label="Password"
+          autoComplete="current-password"
+          placeholder="Your password"
+          value={form.password}
+          onChange={(e) => setForm({ ...form, password: e.target.value })}
+          error={errors.password}
+        />
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <input
-              type="email"
-              placeholder="Email"
-              className="w-full p-3 border rounded-lg"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-            />
-            {errors.email && <p className="text-red-500 text-sm mt-1">{errors.email}</p>}
-          </div>
+        <TurnstileWidget ref={turnstileRef} onToken={setTurnstileToken} />
 
-          <div>
-            <input
-              type="password"
-              placeholder="Password"
-              className="w-full p-3 border rounded-lg"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
-            {errors.password && <p className="text-red-500 text-sm mt-1">{errors.password}</p>}
-          </div>
-
-          {/* Cloudflare Turnstile Widget */}
-          <div className="flex justify-center">
-            <div ref={turnstileRef}></div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading || !turnstileToken}
-            className="w-full bg-blue-600 text-white p-3 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
-        </form>
-
-        <p className="text-center mt-6">
-          Don't have an account?{" "}
-          <Link to="/signup" className="text-blue-600">Sign Up</Link>
-        </p>
-      </div>
-    </div>
+        <Button
+          type="submit"
+          fullWidth
+          size="lg"
+          loading={loading}
+          disabled={!turnstileToken}
+          leftIcon={<LogIn size={18} aria-hidden="true" />}
+        >
+          {loading ? 'Signing in…' : 'Continue'}
+        </Button>
+        {!turnstileToken && (
+          <p className="text-center text-xs text-ink-subtle">Waiting for the security check to finish…</p>
+        )}
+      </form>
+    </AuthLayout>
   );
 }

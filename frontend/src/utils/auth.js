@@ -1,32 +1,50 @@
 // src/utils/auth.js
-// Custom event for auth state changes
+//
+// In-memory auth store (CSE447 Phase 10).
+//
+// The session itself lives in an HttpOnly cookie that page scripts cannot read,
+// so an XSS bug cannot steal it. This module only keeps, in memory:
+//   - the signed-in user's display data (id, name, role, avatar, ...)
+//   - the CSRF token the server returned with the session
+// Nothing is written to localStorage or sessionStorage. On a page reload the
+// AuthProvider calls GET /api/auth/me to fill this store again before any page
+// renders, so getUser() is synchronous and already correct on first render.
+
 export const AUTH_CHANGE_EVENT = 'authStateChange';
 
-export const setAuthData = (token, user) => {
-  localStorage.setItem('token', token);
-  localStorage.setItem('user', JSON.stringify(user));
-  
-  // Dispatch custom event to notify all components
-  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+let currentUser = null;
+let csrfToken = null;
+
+const normalize = (user) => {
+  if (!user) return null;
+  const id = user.id || user._id;
+  return { ...user, id, _id: user._id || id };
 };
 
+const notify = () => window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+
+/** Called after a successful login/2FA or /auth/me. */
+export const setAuthData = (user, csrf) => {
+  currentUser = normalize(user);
+  if (csrf !== undefined) csrfToken = csrf || null;
+  notify();
+};
+
+/** Replace the cached user after a profile change (keeps the CSRF token). */
+export const updateStoredUser = (user) => {
+  currentUser = normalize(user);
+  notify();
+};
+
+/** Forget everything locally. The server session is ended by POST /auth/logout. */
 export const clearAuthData = () => {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
-  
-  // Dispatch custom event to notify all components
-  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+  currentUser = null;
+  csrfToken = null;
+  notify();
 };
 
-export const getUser = () => {
-  try {
-    const userStr = localStorage.getItem('user');
-    return userStr ? JSON.parse(userStr) : null;
-  } catch {
-    return null;
-  }
-};
+export const getUser = () => currentUser;
 
-export const getToken = () => {
-  return localStorage.getItem('token');
-};
+export const getCsrfToken = () => csrfToken;
+
+export const isAuthenticated = () => currentUser !== null;

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, User, Briefcase, FileText, Users, X } from 'lucide-react';
+import { Search, Briefcase, FileText, Users, X, ArrowRight } from 'lucide-react';
 import API from '../api';
+import { Avatar, Spinner, cn } from './ui';
 
-export default function SearchBar({ placeholder = "Search for anything...", className = "" }) {
+export default function SearchBar({ placeholder = "Search for anything...", className = "", compact = false }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState(null);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -107,10 +108,19 @@ export default function SearchBar({ placeholder = "Search for anything...", clas
     suggestions.jobs?.length > 0
   );
 
+  const sectionLabel = "flex items-center gap-2 px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle";
+  const rowClass = "flex w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-surface-muted focus:bg-surface-muted focus:outline-none";
+
   return (
     <div ref={searchRef} className={`relative ${className}`}>
-      <div className="flex items-center bg-white rounded-full shadow-sm border border-gray-200 hover:shadow-md transition-shadow">
-        <Search className="w-5 h-5 text-gray-400 ml-4" />
+      <div
+        className={cn(
+          "group flex items-center rounded-full border bg-white transition-all",
+          "border-line-strong focus-within:border-brand-500 focus-within:ring-4 focus-within:ring-brand-100",
+          compact ? "h-10" : "h-12 shadow-card sm:h-14"
+        )}
+      >
+        <Search className={cn("shrink-0 text-ink-subtle group-focus-within:text-brand-600", compact ? "ml-3.5 h-4 w-4" : "ml-4 h-5 w-5")} aria-hidden="true" />
         <input
           type="text"
           value={query}
@@ -118,19 +128,30 @@ export default function SearchBar({ placeholder = "Search for anything...", clas
           onKeyPress={handleKeyPress}
           onFocus={() => query.trim() && hasSuggestions && setShowDropdown(true)}
           placeholder={placeholder}
-          className="flex-1 px-3 py-2.5 outline-none text-gray-700 bg-transparent rounded-full"
+          aria-label={placeholder}
+          className={cn(
+            "min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-ink-subtle",
+            compact ? "text-sm" : "text-base"
+          )}
         />
+        {loading && <Spinner size="sm" className="mr-2 text-brand-600" />}
         {query && (
           <button
+            type="button"
             onClick={handleClear}
-            className="p-2 text-gray-400 hover:text-gray-600 transition"
+            aria-label="Clear search"
+            className="mr-1 rounded-full p-1.5 text-ink-subtle transition-colors hover:bg-surface-sunken hover:text-ink"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </button>
         )}
         <button
+          type="button"
           onClick={handleSearch}
-          className="bg-blue-600 text-white px-5 py-2.5 rounded-full hover:bg-blue-700 transition font-medium mr-1"
+          className={cn(
+            "shrink-0 rounded-full bg-brand-600 font-medium text-white transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2",
+            compact ? "mr-1 hidden h-8 px-4 text-sm sm:inline-flex sm:items-center" : "mr-1.5 h-9 px-5 text-sm sm:h-11 sm:px-6"
+          )}
         >
           Search
         </button>
@@ -138,36 +159,31 @@ export default function SearchBar({ placeholder = "Search for anything...", clas
 
       {/* Dropdown Suggestions */}
       {showDropdown && (
-        <div className="absolute top-full mt-2 w-full bg-white rounded-lg shadow-xl border border-gray-200 max-h-96 overflow-y-auto z-50">
+        <div className="absolute left-0 right-0 top-full z-[60] mt-2 max-h-[26rem] overflow-y-auto rounded-xl border border-line bg-white py-1 shadow-overlay scrollbar-thin motion-safe:animate-scale-in">
           {loading ? (
-            <div className="p-4 text-center text-gray-500">
-              <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+            <div className="flex items-center justify-center gap-2 p-5 text-sm text-ink-muted">
+              <Spinner size="sm" className="text-brand-600" /> Searching…
             </div>
           ) : hasSuggestions ? (
-            <div className="py-2">
+            <div className="py-1">
               {/* Users */}
               {suggestions.users?.length > 0 && (
-                <div className="mb-2">
-                  <div className="px-4 py-2 text-xs font-semibold text-gray-500 uppercase flex items-center gap-2">
-                    <Users className="w-4 h-4" />
+                <div className="mb-1">
+                  <div className={sectionLabel}>
+                    <Users className="h-3.5 w-3.5" />
                     People
                   </div>
                   {suggestions.users.map((user) => (
                     <button
+                      type="button"
                       key={user.id}
                       onClick={() => handleSuggestionClick(user)}
-                      className="w-full px-4 py-2.5 hover:bg-gray-50 transition flex items-center gap-3 text-left"
+                      className={rowClass}
                     >
-                      <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden flex-shrink-0">
-                        {user.avatar ? (
-                          <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <User className="w-5 h-5 text-gray-400" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-gray-900 truncate">{user.name}</p>
-                        <p className="text-xs text-gray-500 capitalize">{user.role}</p>
+                      <Avatar src={user.avatar} name={user.name} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{user.name}</p>
+                        <p className="text-xs capitalize text-ink-subtle">{user.role}</p>
                       </div>
                     </button>
                   ))}
@@ -176,27 +192,28 @@ export default function SearchBar({ placeholder = "Search for anything...", clas
 
               {/* Gigs */}
               {suggestions.gigs?.length > 0 && (
-                <div className="mb-2">
-                  <div className="px-4 py-2 text-xs font-semibold text-gray-500 uppercase flex items-center gap-2">
-                    <Briefcase className="w-4 h-4" />
+                <div className="mb-1">
+                  <div className={sectionLabel}>
+                    <Briefcase className="h-3.5 w-3.5" />
                     Gigs
                   </div>
                   {suggestions.gigs.map((gig) => (
                     <button
+                      type="button"
                       key={gig.id}
                       onClick={() => handleSuggestionClick(gig)}
-                      className="w-full px-4 py-2.5 hover:bg-gray-50 transition flex items-center gap-3 text-left"
+                      className={rowClass}
                     >
-                      <div className="w-10 h-10 rounded bg-gray-200 flex items-center justify-center overflow-hidden flex-shrink-0">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-sunken">
                         {gig.image ? (
-                          <img src={gig.image} alt={gig.title} className="w-full h-full object-cover" />
+                          <img src={gig.image} alt="" className="h-full w-full object-cover" />
                         ) : (
-                          <Briefcase className="w-5 h-5 text-gray-400" />
+                          <Briefcase className="h-4 w-4 text-ink-subtle" />
                         )}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-gray-900 truncate">{gig.title}</p>
-                        <p className="text-xs text-gray-500">Gig</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{gig.title}</p>
+                        <p className="text-xs text-ink-subtle">Gig</p>
                       </div>
                     </button>
                   ))}
@@ -206,22 +223,23 @@ export default function SearchBar({ placeholder = "Search for anything...", clas
               {/* Jobs */}
               {suggestions.jobs?.length > 0 && (
                 <div>
-                  <div className="px-4 py-2 text-xs font-semibold text-gray-500 uppercase flex items-center gap-2">
-                    <FileText className="w-4 h-4" />
+                  <div className={sectionLabel}>
+                    <FileText className="h-3.5 w-3.5" />
                     Jobs
                   </div>
                   {suggestions.jobs.map((job) => (
                     <button
+                      type="button"
                       key={job.id}
                       onClick={() => handleSuggestionClick(job)}
-                      className="w-full px-4 py-2.5 hover:bg-gray-50 transition flex items-center gap-3 text-left"
+                      className={rowClass}
                     >
-                      <div className="w-10 h-10 rounded bg-blue-100 flex items-center justify-center flex-shrink-0">
-                        <FileText className="w-5 h-5 text-blue-600" />
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                        <FileText className="h-4 w-4" />
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-gray-900 truncate">{job.title}</p>
-                        <p className="text-xs text-gray-500">৳{job.budget.toLocaleString()}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{job.title}</p>
+                        <p className="text-xs font-medium text-ink-subtle tabular-nums">৳{job.budget.toLocaleString()}</p>
                       </div>
                     </button>
                   ))}
@@ -230,15 +248,19 @@ export default function SearchBar({ placeholder = "Search for anything...", clas
 
               {/* View all results */}
               <button
+                type="button"
                 onClick={handleSearch}
-                className="w-full px-4 py-3 text-center text-sm font-medium text-blue-600 hover:bg-blue-50 transition border-t border-gray-100 mt-2"
+                className="mt-1 flex w-full items-center justify-center gap-1.5 border-t border-line px-4 py-3 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50"
               >
                 View all results for "{query}"
+                <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           ) : (
-            <div className="p-4 text-center text-gray-500 text-sm">
-              No suggestions found
+            <div className="flex flex-col items-center gap-1 px-4 py-6 text-center">
+              <Search className="h-5 w-5 text-ink-subtle" />
+              <p className="text-sm text-ink-muted">No suggestions found</p>
+              <p className="text-xs text-ink-subtle">Press Enter to search everything</p>
             </div>
           )}
         </div>

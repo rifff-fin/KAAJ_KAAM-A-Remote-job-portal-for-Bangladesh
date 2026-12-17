@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Briefcase, Search, Filter, MousePointerClick, TrendingUp, Star, User } from 'lucide-react';
+import { Briefcase, Search, Plus, Eye, TrendingUp, Star, Clock, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
 import API from '../api';
 import Toast from './Toast';
 import { formatCurrency } from '../utils/formatters';
+import { getUser } from '../utils/auth';
+import { Avatar, Button, Card, EmptyState, Input, Page, PageHeader, SkeletonCard, cn } from './ui';
 
 export default function Gigs() {
   const [gigs, setGigs] = useState([]);
@@ -14,7 +16,7 @@ export default function Gigs() {
   const [showAll, setShowAll] = useState(false);
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   const categories = [
     'all',
@@ -84,7 +86,7 @@ export default function Gigs() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 py-8">
+    <Page>
       {/* Toast Notification */}
       {toast && (
         <Toast
@@ -94,221 +96,198 @@ export default function Gigs() {
         />
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
-            <div>
-              <h1 className="text-4xl font-bold text-gray-900 mb-2">Browse Gigs</h1>
-              <p className="text-gray-600">Discover talented freelancers and their services</p>
-            </div>
-            {user?.role === 'seller' && (
+      <PageHeader
+        eyebrow="Marketplace"
+        title="Browse gigs"
+        subtitle="Discover talented freelancers and their services"
+        actions={user?.role === 'seller' && (
+          <Button onClick={handleCreateGig} leftIcon={<Plus size={16} />}>
+            Create Gig
+          </Button>
+        )}
+      />
+
+      {/* Search and Filter Bar */}
+      <Card padding="sm" className="mb-6 space-y-4">
+        <Input
+          aria-label="Search gigs"
+          type="text"
+          placeholder="Search gigs by title, description, or tags..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          leftIcon={<Search size={16} />}
+        />
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 scrollbar-none" role="group" aria-label="Filter by category">
+          {categories.map(cat => {
+            const active = selectedCategory === cat;
+            return (
               <button
-                onClick={handleCreateGig}
-                className="mt-4 md:mt-0 flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl hover:shadow-lg transition font-medium"
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                aria-pressed={active}
+                className={cn(
+                  'shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                  active
+                    ? 'border-brand-600 bg-brand-600 text-white'
+                    : 'border-line bg-white text-ink-muted hover:border-line-strong hover:text-ink'
+                )}
               >
-                <Briefcase className="w-5 h-5" />
-                Create Gig
+                {cat === 'all' ? 'All Categories' : cat}
               </button>
-            )}
-          </div>
-
-          {/* Search and Filter Bar */}
-          <div className="flex flex-col md:flex-row gap-4 mb-6">
-            {/* Search Input */}
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Search gigs by title, description, or tags..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-
-            {/* Category Filter */}
-            <div className="relative">
-              <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="pl-10 pr-8 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none bg-white min-w-[200px]"
-              >
-                {categories.map(cat => (
-                  <option key={cat} value={cat}>
-                    {cat === 'all' ? 'All Categories' : cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Results Count */}
-          <p className="text-gray-600">
-            Showing <span className="font-semibold text-gray-900">{filteredGigs.length}</span> gig{filteredGigs.length !== 1 ? 's' : ''}
-          </p>
+            );
+          })}
         </div>
+      </Card>
 
-        {/* Gigs Grid */}
-        {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-          </div>
-        ) : filteredGigs.length === 0 ? (
-          <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
-            <Briefcase className="w-20 h-20 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">No Gigs Found</h3>
-            <p className="text-gray-600 mb-6">
-              {searchTerm || selectedCategory !== 'all'
-                ? 'Try adjusting your search or filter criteria'
-                : 'Be the first to create a gig!'}
-            </p>
-            {user?.role === 'seller' && (
-              <button
-                onClick={handleCreateGig}
-                className="px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition font-medium"
-              >
+      {/* Results Count */}
+      {!loading && (
+        <p className="mb-4 text-sm text-ink-muted">
+          Showing <span className="font-semibold text-ink">{filteredGigs.length}</span> gig{filteredGigs.length !== 1 ? 's' : ''}
+        </p>
+      )}
+
+      {/* Gigs Grid */}
+      {loading ? (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading gigs">
+          {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} media lines={2} />)}
+        </div>
+      ) : filteredGigs.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<Briefcase size={26} />}
+            title="No gigs found"
+            description={searchTerm || selectedCategory !== 'all'
+              ? 'Try adjusting your search or filter criteria'
+              : 'Be the first to create a gig!'}
+            action={user?.role === 'seller' && (
+              <Button onClick={handleCreateGig} leftIcon={<Plus size={16} />}>
                 Create Your First Gig
-              </button>
+              </Button>
             )}
-          </div>
-        ) : (
-          <>
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {(showAll ? filteredGigs : filteredGigs.slice(0, 12)).map(gig => (
-              <div
-                key={gig._id}
-                className="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 group"
-              >
-                {/* Gig Image */}
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {(showAll ? filteredGigs : filteredGigs.slice(0, 12)).map(gig => (
+            <article
+              key={gig._id}
+              className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition-all hover:border-line-strong hover:shadow-raised"
+            >
+              {/* Gig Image */}
+              <Link to={`/gig/${gig._id}`} className="relative block aspect-[16/10] overflow-hidden bg-surface-sunken" tabIndex={-1} aria-hidden="true">
                 {gig.thumbnail || gig.images?.[0] ? (
-                  <div className="relative overflow-hidden">
-                    <img
-                      src={gig.thumbnail || gig.images[0]}
-                      alt={gig.title}
-                      className="w-full h-48 object-cover group-hover:scale-110 transition-transform duration-300"
-                    />
-                    <div className="absolute top-3 right-3 px-3 py-1 bg-white rounded-full text-sm font-bold text-gray-900 shadow-md">
-                      {formatCurrency(gig.basePrice)}
-                    </div>
-                    {gig.category && (
-                      <div className="absolute top-3 left-3 px-3 py-1 bg-blue-600 text-white rounded-full text-xs font-medium shadow-md">
-                        {gig.category}
-                      </div>
-                    )}
-                  </div>
+                  <img
+                    src={gig.thumbnail || gig.images[0]}
+                    alt=""
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
                 ) : (
-                  <div className="bg-gradient-to-br from-blue-500 to-purple-500 h-48 flex items-center justify-center relative">
-                    <Briefcase className="w-12 h-12 text-white opacity-50" />
-                    <div className="absolute top-3 right-3 px-3 py-1 bg-white rounded-full text-sm font-bold text-gray-900 shadow-md">
-                      {formatCurrency(gig.basePrice)}
-                    </div>
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-50 to-brand-100">
+                    <Briefcase className="h-10 w-10 text-brand-300" />
                   </div>
                 )}
-                
-                <div className="p-6">
-                  {/* Seller Info */}
-                  <div className="flex items-center gap-2 mb-3">
-                    {gig.seller?.profile?.avatar ? (
-                      <img
-                        src={gig.seller.profile.avatar}
-                        alt={gig.seller.name}
-                        className="w-8 h-8 rounded-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center">
-                        <User className="w-4 h-4 text-white" />
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900 truncate">
-                        {gig.seller?.name || 'Anonymous'}
-                      </p>
-                      {gig.seller?.profile?.level && (
-                        <p className="text-xs text-gray-500">
-                          Level {gig.seller.profile.level}
-                        </p>
-                      )}
-                    </div>
-                    {gig.seller?.rating?.average > 0 && (
-                      <div className="flex items-center gap-1 text-yellow-500">
-                        <Star className="w-4 h-4 fill-current" />
-                        <span className="text-xs font-medium text-gray-700">
-                          {gig.seller.rating.average.toFixed(1)}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                {gig.category && (
+                  <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-medium text-ink shadow-sm backdrop-blur">
+                    {gig.category}
+                  </span>
+                )}
+              </Link>
 
-                  {/* Gig Title & Description */}
-                  <h3 className="text-xl font-bold text-gray-900 mb-2 line-clamp-2 group-hover:text-blue-600 transition">
-                    {gig.title}
-                  </h3>
-                  <p className="text-gray-600 text-sm mb-4 line-clamp-2">
-                    {gig.description}
-                  </p>
-                  
-                  {/* Stats */}
-                  <div className="flex items-center gap-4 text-sm text-gray-600 mb-4">
-                    <span className="flex items-center gap-1">
-                      <MousePointerClick className="w-4 h-4" />
-                      {gig.stats?.views || 0}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <TrendingUp className="w-4 h-4" />
-                      {gig.stats?.orders || 0} orders
-                    </span>
-                    {gig.deliveryDays && (
-                      <span className="text-xs">
-                        🚀 {gig.deliveryDays} day{gig.deliveryDays !== 1 ? 's' : ''} delivery
-                      </span>
+              <div className="flex flex-1 flex-col p-5">
+                {/* Seller Info */}
+                <div className="mb-3 flex items-center gap-2">
+                  <Avatar src={gig.seller?.profile?.avatar} name={gig.seller?.name || 'Anonymous'} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-ink">
+                      {gig.seller?.name || 'Anonymous'}
+                    </p>
+                    {gig.seller?.profile?.level && (
+                      <p className="text-xs text-ink-subtle">
+                        Level {gig.seller.profile.level}
+                      </p>
                     )}
                   </div>
-                  
-                  {/* Actions */}
-                  <div className="grid grid-cols-1 gap-3">
-                    <Link
-                      to={`/gig/${gig._id}`}
-                      className="text-center py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium"
-                    >
-                      View Details
-                    </Link>
+                  {gig.seller?.rating?.average > 0 && (
+                    <span className="flex items-center gap-1 text-sm">
+                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                      <span className="font-semibold text-ink">
+                        {gig.seller.rating.average.toFixed(1)}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Gig Title & Description */}
+                <h3 className="font-display text-base font-semibold leading-snug text-ink line-clamp-2">
+                  <Link to={`/gig/${gig._id}`} className="transition-colors hover:text-brand-700 focus:outline-none focus-visible:underline">
+                    {gig.title}
+                  </Link>
+                </h3>
+                <p className="mt-1.5 text-sm text-ink-muted line-clamp-2">
+                  {gig.description}
+                </p>
+
+                {/* Stats */}
+                <div className="mb-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-subtle">
+                  <span className="flex items-center gap-1" title="Views">
+                    <Eye className="h-3.5 w-3.5" />
+                    {gig.stats?.views || 0}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    {gig.stats?.orders || 0} orders
+                  </span>
+                  {gig.deliveryDays && (
+                    <span className="flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" />
+                      {gig.deliveryDays} day{gig.deliveryDays !== 1 ? 's' : ''} delivery
+                    </span>
+                  )}
+                </div>
+
+                {/* Price + Actions */}
+                <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-4">
+                  <div>
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">Starting at</p>
+                    <p className="font-display text-lg font-bold text-ink tabular-nums">{formatCurrency(gig.basePrice)}</p>
                   </div>
+                  <Button as={Link} to={`/gig/${gig._id}`} size="sm" variant="secondary" rightIcon={<ArrowRight size={14} />}>
+                    View Details
+                  </Button>
                 </div>
               </div>
-              ))}
+            </article>
+            ))}
+          </div>
+
+          {/* View More Button */}
+          {!showAll && filteredGigs.length > 12 && (
+            <div className="mt-8 text-center">
+              <Button variant="outline" size="lg" onClick={() => setShowAll(true)} rightIcon={<ChevronDown size={18} />}>
+                View More ({filteredGigs.length - 12} more gigs)
+              </Button>
             </div>
+          )}
 
-            {/* View More Button */}
-            {!showAll && filteredGigs.length > 12 && (
-              <div className="text-center mt-8">
-                <button
-                  onClick={() => setShowAll(true)}
-                  className="px-8 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl hover:shadow-lg transition font-semibold"
-                >
-                  View More ({filteredGigs.length - 12} more gigs)
-                </button>
-              </div>
-            )}
-
-            {showAll && filteredGigs.length > 12 && (
-              <div className="text-center mt-8">
-                <button
-                  onClick={() => {
-                    setShowAll(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="px-8 py-3 bg-gray-600 text-white rounded-xl hover:shadow-lg transition font-semibold"
-                >
-                  Show Less
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+          {showAll && filteredGigs.length > 12 && (
+            <div className="mt-8 text-center">
+              <Button
+                variant="ghost"
+                size="lg"
+                onClick={() => {
+                  setShowAll(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                rightIcon={<ChevronUp size={18} />}
+              >
+                Show Less
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </Page>
   );
 }

@@ -4,6 +4,7 @@ import { X, Mic, MicOff, Video, VideoOff, PhoneOff, Monitor, MonitorOff } from '
 import { socket } from '../socket';
 import API from '../api';
 import Toast from './Toast';
+import { getUser } from '../utils/auth';
 
 export default function VideoCallModal({ 
   conversationId, 
@@ -33,7 +34,7 @@ export default function VideoCallModal({
   const callTimeoutRef = useRef(null);
   const isCleaningUpRef = useRef(false);
 
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const user = (getUser() || {});
 
   // ICE servers configuration (using free STUN servers)
   const iceServers = {

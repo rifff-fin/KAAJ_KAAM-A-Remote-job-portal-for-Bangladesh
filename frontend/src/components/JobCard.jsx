@@ -1,5 +1,6 @@
+import { getUser } from '../utils/auth';
 const JobCard = ({ job }) => {
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const user = (getUser() || {});
   const [message, setMessage] = useState('');
 
   const apply = async () => {

@@ -1,9 +1,11 @@
 // frontend/src/components/UpcomingMeetingsPanel.jsx
 import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, Video, Phone, User, ChevronRight, X } from 'lucide-react';
+import { CalendarDays, Clock, Video, Phone, ChevronRight, X, Timer } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import { getUser } from '../utils/auth';
+import { Avatar, Badge, Button, EmptyState, LoadingState } from './ui';
 
 export default function UpcomingMeetingsPanel({ show, onClose }) {
   const [meetings, setMeetings] = useState([]);
@@ -45,142 +47,147 @@ export default function UpcomingMeetingsPanel({ show, onClose }) {
   if (!show) return null;
 
   return (
-    <div className="fixed inset-y-0 right-0 w-96 bg-white shadow-2xl z-50 flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between p-5 border-b border-gray-200">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900">Upcoming Meetings</h2>
-          <p className="text-sm text-gray-600 mt-1">{meetings.length} scheduled</p>
+    <div className="fixed inset-0 z-[75]" role="dialog" aria-modal="true" aria-label="Upcoming meetings">
+      <div className="absolute inset-0 bg-ink/40 backdrop-blur-[2px] motion-safe:animate-fade-in" onClick={onClose} aria-hidden="true" />
+      <aside className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-surface-muted shadow-overlay motion-safe:animate-slide-in-panel">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-line bg-white px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100">
+              <CalendarDays size={20} />
+            </span>
+            <div>
+              <h2 className="font-display text-lg font-semibold text-ink">Upcoming meetings</h2>
+              <p className="text-sm text-ink-muted">{meetings.length} scheduled</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-surface-sunken hover:text-ink"
+          >
+            <X size={20} />
+          </button>
         </div>
-        <button
-          onClick={onClose}
-          className="p-2 hover:bg-gray-100 rounded-lg transition"
-        >
-          <X size={20} className="text-gray-600" />
-        </button>
-      </div>
 
-      {/* Meetings List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {loading ? (
-          <div className="flex items-center justify-center h-32">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-          </div>
-        ) : meetings.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 text-center px-4">
-            <Calendar size={64} className="text-gray-300 mb-4" />
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">No upcoming meetings</h3>
-            <p className="text-sm text-gray-600">
-              Schedule a meeting from your chat conversations
-            </p>
-          </div>
-        ) : (
-          meetings.map((meeting) => {
-            const meetingDate = new Date(meeting.scheduledDate);
-            const otherParticipant = meeting.participants?.find(
-              p => p._id !== JSON.parse(localStorage.getItem('user'))?.id
-            );
+        {/* Meetings List */}
+        <div className="flex-1 space-y-3 overflow-y-auto p-4 scrollbar-thin">
+          {loading ? (
+            <LoadingState label="Loading meetings…" />
+          ) : meetings.length === 0 ? (
+            <EmptyState
+              className="py-20"
+              icon={<CalendarDays size={26} />}
+              title="No upcoming meetings"
+              description="Schedule a meeting from any chat conversation and it will show up here."
+            />
+          ) : (
+            meetings.map((meeting) => {
+              const meetingDate = new Date(meeting.scheduledDate);
+              const otherParticipant = meeting.participants?.find(
+                p => p._id !== getUser()?.id
+              );
+              const startable = canStartMeeting(meeting);
 
-            return (
-              <div
-                key={meeting._id}
-                onClick={() => handleMeetingClick(meeting)}
-                className="bg-white border-2 border-gray-200 rounded-xl p-4 hover:border-blue-300 hover:shadow-md transition cursor-pointer"
-              >
-                {/* Meeting Title & Status */}
-                <div className="flex items-start justify-between mb-3">
-                  <h3 className="font-bold text-gray-900 flex-1 pr-2">
-                    {meeting.title}
-                  </h3>
-                  {meeting.status === 'accepted' && (
-                    <span className="px-2 py-1 bg-green-100 text-green-700 text-xs font-medium rounded flex-shrink-0">
-                      Confirmed
-                    </span>
-                  )}
-                  {meeting.status === 'pending' && (
-                    <span className="px-2 py-1 bg-yellow-100 text-yellow-700 text-xs font-medium rounded flex-shrink-0">
-                      Pending
-                    </span>
-                  )}
-                </div>
-
-                {/* Participant */}
-                <div className="flex items-center gap-2 mb-3">
-                  <img
-                    src={otherParticipant?.profile?.avatar || `https://ui-avatars.com/api/?name=${otherParticipant?.name}`}
-                    alt={otherParticipant?.name}
-                    className="w-8 h-8 rounded-full object-cover"
-                  />
-                  <span className="text-sm text-gray-700 font-medium">
-                    {otherParticipant?.name || 'Unknown'}
-                  </span>
-                </div>
-
-                {/* Date & Time */}
-                <div className="space-y-1.5 mb-3">
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Calendar size={14} className="text-blue-600" />
-                    <span>
-                      {meetingDate.toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric'
-                      })}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Clock size={14} className="text-blue-600" />
-                    <span>
-                      {meetingDate.toLocaleTimeString('en-US', {
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })}
-                      {' • '}
-                      {meeting.duration} min
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    {meeting.meetingType === 'video' ? (
-                      <Video size={14} className="text-blue-600" />
-                    ) : (
-                      <Phone size={14} className="text-blue-600" />
+              return (
+                <div
+                  key={meeting._id}
+                  onClick={() => handleMeetingClick(meeting)}
+                  className="cursor-pointer rounded-xl border border-line bg-white p-4 shadow-card transition-all hover:border-brand-200 hover:shadow-raised"
+                >
+                  {/* Meeting Title & Status */}
+                  <div className="mb-3 flex items-start justify-between gap-2">
+                    <h3 className="min-w-0 flex-1 font-semibold leading-snug text-ink">
+                      {meeting.title}
+                    </h3>
+                    {meeting.status === 'accepted' && (
+                      <Badge variant="success" dot>Confirmed</Badge>
                     )}
-                    <span>{meeting.meetingType === 'video' ? 'Video' : 'Audio'}</span>
+                    {meeting.status === 'pending' && (
+                      <Badge variant="warning" dot>Pending</Badge>
+                    )}
                   </div>
-                </div>
 
-                {/* Countdown */}
-                <div className="bg-gray-50 rounded-lg p-2 mb-3">
-                  <p className="text-xs text-center text-gray-700 font-medium">
-                    ⏰ {formatDistanceToNow(meetingDate, { addSuffix: true })}
-                  </p>
-                </div>
-
-                {/* Start Button */}
-                {canStartMeeting(meeting) && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleMeetingClick(meeting);
-                    }}
-                    className="w-full py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg hover:from-blue-700 hover:to-indigo-700 transition font-medium text-sm shadow-md"
-                  >
-                    🎥 Start Meeting
-                  </button>
-                )}
-
-                {/* View Button */}
-                {!canStartMeeting(meeting) && (
-                  <div className="flex items-center justify-center text-blue-600 text-sm font-medium">
-                    <span>View in chat</span>
-                    <ChevronRight size={16} />
+                  {/* Participant */}
+                  <div className="mb-3 flex items-center gap-2">
+                    <Avatar
+                      src={otherParticipant?.profile?.avatar || `https://ui-avatars.com/api/?name=${otherParticipant?.name}&background=006A4E&color=fff`}
+                      name={otherParticipant?.name}
+                      size="sm"
+                    />
+                    <span className="text-sm font-medium text-ink">
+                      {otherParticipant?.name || 'Unknown'}
+                    </span>
                   </div>
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
+
+                  {/* Date & Time */}
+                  <div className="mb-3 grid grid-cols-1 gap-1.5 text-sm text-ink-muted sm:grid-cols-2">
+                    <div className="flex items-center gap-2">
+                      <CalendarDays size={14} className="text-brand-600" />
+                      <span>
+                        {meetingDate.toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric'
+                        })}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Clock size={14} className="text-brand-600" />
+                      <span>
+                        {meetingDate.toLocaleTimeString('en-US', {
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                        {' · '}
+                        {meeting.duration} min
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {meeting.meetingType === 'video' ? (
+                        <Video size={14} className="text-brand-600" />
+                      ) : (
+                        <Phone size={14} className="text-brand-600" />
+                      )}
+                      <span>{meeting.meetingType === 'video' ? 'Video call' : 'Audio call'}</span>
+                    </div>
+                  </div>
+
+                  {/* Countdown */}
+                  <div className="mb-3 flex items-center justify-center gap-1.5 rounded-lg bg-surface-muted px-3 py-2 text-xs font-medium text-ink-muted">
+                    <Timer size={13} className="text-ink-subtle" />
+                    {formatDistanceToNow(meetingDate, { addSuffix: true })}
+                  </div>
+
+                  {/* Start Button */}
+                  {startable && (
+                    <Button
+                      fullWidth
+                      size="sm"
+                      leftIcon={<Video size={15} />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleMeetingClick(meeting);
+                      }}
+                    >
+                      Start meeting
+                    </Button>
+                  )}
+
+                  {/* View Button */}
+                  {!startable && (
+                    <div className="flex items-center justify-center gap-0.5 text-sm font-medium text-brand-700">
+                      <span>View in chat</span>
+                      <ChevronRight size={16} />
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
     </div>
   );
 }

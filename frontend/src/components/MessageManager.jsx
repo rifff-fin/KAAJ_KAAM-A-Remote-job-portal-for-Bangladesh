@@ -3,12 +3,13 @@ import { socket } from '../socket';
 import MessagePopup from './MessagePopup';
 import MessageNotification from './MessageNotification';
 import API from '../api';
+import { getUser } from '../utils/auth';
 
 export default function MessageManager() {
   const [openChats, setOpenChats] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [minimizedChats, setMinimizedChats] = useState(new Set());
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const user = (getUser() || {});
 
   useEffect(() => {
     if (!user?.id) return;

@@ -4,6 +4,7 @@ import { Calendar, Clock, Video, Phone, Check, X, Play, FileText } from 'lucide-
 import { formatDistanceToNow, format, isPast, differenceInMinutes } from 'date-fns';
 import API from '../api';
 import Toast from './Toast';
+import { getUser } from '../utils/auth';
 
 export default function MeetingCard({ meeting, onUpdate, showActions = true, onStartMeeting }) {
   const [loading, setLoading] = useState(false);
@@ -11,7 +12,7 @@ export default function MeetingCard({ meeting, onUpdate, showActions = true, onS
   const [toast, setToast] = useState(null);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   const scheduledDate = new Date(meeting.scheduledDate);
   const isCreator = meeting.createdBy._id === user?.id;

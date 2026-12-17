@@ -1,191 +1,175 @@
 // frontend/src/components/Settings.jsx
-import React, { useState, useEffect } from 'react';
-import { Bell, BellOff, Mail, Save, Loader2, ArrowLeft } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+// Account settings: a link to the security page and the email-notification preference.
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bell, BellOff, Check, ChevronRight, KeyRound, Mail, Monitor, Save, ShieldCheck, Smartphone } from 'lucide-react';
 import API from '../api';
+import { useAuth } from '../context/AuthContext';
+import { Alert, Badge, Button, Card, CardHeader, PageHeader, Spinner, cn } from './ui';
+
+const NOTIFICATION_TYPES = [
+  'Order updates and status changes',
+  'Payment confirmations',
+  'Delivery notifications',
+  'New messages and chat notifications',
+  'Review notifications',
+  'Job application updates',
+];
+
+function SecurityLinkCard({ method }) {
+  const totp = method === 'totp';
+  return (
+    <Card padding="none" className="overflow-hidden">
+      <Link
+        to="/settings/security"
+        className="group flex flex-col gap-5 bg-gradient-to-br from-brand-700 to-brand-900 p-5 text-white transition-colors hover:from-brand-600 hover:to-brand-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 sm:flex-row sm:items-center sm:p-6"
+      >
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15">
+          <ShieldCheck size={26} aria-hidden="true" />
+        </span>
+        <span className="flex-1">
+          <span className="block font-display text-lg font-semibold">Security &amp; sign-in</span>
+          <span className="mt-1 block text-sm text-brand-100">
+            Two-step verification, active sessions, password, and how your data is encrypted.
+          </span>
+          <span className="mt-3 flex flex-wrap gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
+              {totp ? <Smartphone size={12} aria-hidden="true" /> : <Mail size={12} aria-hidden="true" />}
+              2-step: {totp ? 'Authenticator app' : 'Email code'}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
+              <Monitor size={12} aria-hidden="true" /> Sessions
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
+              <KeyRound size={12} aria-hidden="true" /> Password
+            </span>
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-1 self-start rounded-lg bg-white px-3 py-2 text-sm font-medium text-brand-800 sm:self-center">
+          Open <ChevronRight size={16} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
+      </Link>
+    </Card>
+  );
+}
 
 export default function Settings() {
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const [emailNotifications, setEmailNotifications] = useState(true);
+  const [saved, setSaved] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(null);
 
   useEffect(() => {
-    fetchSettings();
+    let alive = true;
+    API.get('/settings')
+      .then(({ data }) => { if (alive) setEmailNotifications(Boolean(data.emailNotifications)); })
+      .catch((err) => {
+        if (!alive) return;
+        console.error('Error fetching settings:', err.message);
+        setMessage({ variant: 'error', text: 'Failed to load settings.' });
+      })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, []);
 
-  const fetchSettings = async () => {
-    try {
-      setLoading(true);
-      const response = await API.get('/settings');
-      setEmailNotifications(response.data.emailNotifications);
-    } catch (error) {
-      console.error('Error fetching settings:', error);
-      setMessage('Failed to load settings');
-    } finally {
-      setLoading(false);
-    }
+  const toggle = () => {
+    setEmailNotifications((v) => !v);
+    setSaved(false);
+    setMessage(null);
   };
 
   const handleSave = async () => {
+    setSaving(true);
+    setMessage(null);
     try {
-      setSaving(true);
-      setMessage('');
       await API.put('/settings/email-notifications', { emailNotifications });
-      setMessage('Settings saved successfully!');
-      setTimeout(() => setMessage(''), 3000);
-    } catch (error) {
-      console.error('Error saving settings:', error);
-      setMessage('Failed to save settings');
+      setSaved(true);
+      setMessage({ variant: 'success', text: 'Settings saved.' });
+    } catch (err) {
+      console.error('Error saving settings:', err.message);
+      setMessage({ variant: 'error', text: err.response?.data?.message || 'Failed to save settings.' });
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gray-100 py-8 px-4">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="mb-6">
-          <button
-            onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-blue-600 hover:text-blue-700 mb-4"
-          >
-            <ArrowLeft className="w-5 h-5" />
-            Back
-          </button>
-          <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
-            <Bell className="w-8 h-8 text-blue-500" />
-            Settings
-          </h1>
-          <p className="text-gray-600 mt-2">Manage your notification preferences</p>
-        </div>
+    <main className="min-h-screen bg-surface-muted px-4 py-8 sm:py-12">
+      <div className="mx-auto max-w-3xl">
+        <PageHeader eyebrow="Account" title="Settings" subtitle="Manage your security and notification preferences." />
 
-        {/* Success/Error Message */}
-        {message && (
-          <div className={`mb-6 p-4 rounded-lg ${
-            message.includes('success') 
-              ? 'bg-green-50 border border-green-200 text-green-800' 
-              : 'bg-red-50 border border-red-200 text-red-800'
-          }`}>
-            {message}
-          </div>
-        )}
+        <div className="space-y-6">
+          <SecurityLinkCard method={user?.twoFactor?.method} />
 
-        {/* Settings Card */}
-        <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-          <div className="p-8 space-y-6">
-            {/* Email Notifications Section */}
-            <div className="border-b border-gray-200 pb-4">
-              <h2 className="text-xl font-semibold text-gray-800 mb-2 flex items-center gap-2">
-                <Mail className="w-5 h-5 text-blue-500" />
-                Email Notifications
-              </h2>
-              <p className="text-gray-600 text-sm">
-                Receive email updates for important events
-              </p>
-            </div>
+          <Card>
+            <CardHeader
+              icon={<Bell size={18} aria-hidden="true" />}
+              title="Email notifications"
+              subtitle="Receive email updates for important events."
+            />
 
-            <div className="bg-gray-50 rounded-xl p-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  {emailNotifications ? (
-                    <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-                      <Bell className="w-6 h-6 text-green-600" />
+            {loading ? (
+              <div className="flex justify-center py-8 text-brand-600"><Spinner label="Loading settings" /></div>
+            ) : (
+              <>
+                {message && (
+                  <Alert variant={message.variant} onClose={() => setMessage(null)} className="mb-4">{message.text}</Alert>
+                )}
+
+                <div className="rounded-xl border border-line bg-surface-muted p-4 sm:p-5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <span className={cn('flex h-10 w-10 items-center justify-center rounded-full', emailNotifications ? 'bg-brand-100 text-brand-700' : 'bg-surface-sunken text-ink-subtle')}>
+                        {emailNotifications ? <Bell size={18} aria-hidden="true" /> : <BellOff size={18} aria-hidden="true" />}
+                      </span>
+                      <div>
+                        <p id="email-notif-label" className="font-medium text-ink">Send me email notifications</p>
+                        <p className="text-sm text-ink-muted">{emailNotifications ? 'On' : 'Off'}</p>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="w-12 h-12 bg-gray-200 rounded-full flex items-center justify-center">
-                      <BellOff className="w-6 h-6 text-gray-500" />
-                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={emailNotifications}
+                      aria-labelledby="email-notif-label"
+                      onClick={toggle}
+                      className={cn(
+                        'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors',
+                        'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
+                        emailNotifications ? 'bg-brand-600' : 'bg-line-strong'
+                      )}
+                    >
+                      <span className={cn('inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform', emailNotifications ? 'translate-x-6' : 'translate-x-1')} />
+                    </button>
+                  </div>
+
+                  {emailNotifications && (
+                    <ul className="mt-4 grid gap-2 border-t border-line pt-4 text-sm text-ink-muted sm:grid-cols-2">
+                      {NOTIFICATION_TYPES.map((t) => (
+                        <li key={t} className="flex items-center gap-2">
+                          <Check size={14} className="shrink-0 text-brand-600" aria-hidden="true" /> {t}
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                  <div>
-                    <h3 className="text-gray-800 font-semibold text-lg">
-                      Email Notifications
-                    </h3>
-                    <p className="text-gray-600 text-sm">
-                      {emailNotifications ? 'Enabled' : 'Disabled'}
-                    </p>
+                </div>
+
+                <div className="mt-5 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+                  <p className="text-xs text-ink-subtle">Emails go to your registered address.</p>
+                  <div className="flex items-center gap-3">
+                    {!saved && <Badge variant="warning">Unsaved changes</Badge>}
+                    <Button onClick={handleSave} loading={saving} leftIcon={<Save size={16} aria-hidden="true" />}>
+                      Save settings
+                    </Button>
                   </div>
                 </div>
-
-                <button
-                  onClick={() => setEmailNotifications(!emailNotifications)}
-                  className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors ${
-                    emailNotifications ? 'bg-blue-600' : 'bg-gray-300'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-6 w-6 transform rounded-full bg-white transition-transform ${
-                      emailNotifications ? 'translate-x-7' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {emailNotifications && (
-                <div className="mt-6 pl-16 space-y-2 text-sm text-gray-700">
-                  <p className="flex items-center gap-2">
-                    <span className="text-green-500">✓</span> Order updates and status changes
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span className="text-green-500">✓</span> Payment confirmations
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span className="text-green-500">✓</span> Delivery notifications
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span className="text-green-500">✓</span> New messages and chat notifications
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span className="text-green-500">✓</span> Review notifications
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span className="text-green-500">✓</span> Job application updates
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Save Button */}
-            <div className="flex justify-end pt-4">
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex items-center gap-2 bg-blue-600 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-5 h-5" />
-                    Save Settings
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Info Box */}
-        <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <p className="text-blue-800 text-sm">
-            <strong>Note:</strong> Email notifications will be sent to your registered email address. 
-            Make sure your email is verified to receive notifications.
-          </p>
+              </>
+            )}
+          </Card>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -9,6 +9,7 @@ import { formatDistanceToNow } from 'date-fns';
 import VideoCallModal from './VideoCallModal';
 import ScheduleMeetingModal from './ScheduleMeetingModal';
 import MeetingInviteCard from './MeetingInviteCard';
+import { getUser } from '../utils/auth';
 
 export default function ChatWindow() {
   const { conversationId } = useParams();
@@ -37,7 +38,7 @@ export default function ChatWindow() {
   const typingTimeoutRef = useRef(null);
   const processedCallsRef = useRef(new Set());
 
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   // Handle incoming call from navigation state
   useEffect(() => {

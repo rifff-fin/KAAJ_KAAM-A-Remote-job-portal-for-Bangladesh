@@ -19,6 +19,7 @@ import MessageManager from './components/MessageManager';
 import Feed from './components/Feed';
 import SearchResults from './components/SearchResults';
 import Settings from './components/Settings';
+import Footer from './components/Footer';
 
 import './App.css';
 import './index.css';
@@ -50,6 +51,7 @@ function App() {
           <Route path="/search" element={<SearchResults />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>
+        <Footer />
       </div>
     </Router>
   );

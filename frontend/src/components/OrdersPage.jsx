@@ -16,6 +16,7 @@ import DeliveryModal from './DeliveryModal';
 import OrderDetailsModal from './OrderDetailsModal';
 import DeliveryRejectModal from './DeliveryRejectModal';
 import PaymentModal from './PaymentModal';
+import { getUser, updateStoredUser } from '../utils/auth';
 
 export default function OrdersPage() {
   const navigate = useNavigate();
@@ -33,7 +34,7 @@ export default function OrdersPage() {
   const [selectedOrderToCancel, setSelectedOrderToCancel] = useState(null);
   const [toast, setToast] = useState(null);
 
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   useEffect(() => {
     if (!user) {
@@ -173,7 +174,7 @@ const fetchReviewedOrders = async () => {
       try {
         const profileRes = await API.get('/profile/me');
         if (profileRes.data.success && profileRes.data.user) {
-          localStorage.setItem('user', JSON.stringify(profileRes.data.user));
+          updateStoredUser(profileRes.data.user);
           window.dispatchEvent(new Event('userUpdated'));
         }
       } catch (refreshErr) {
@@ -197,7 +198,7 @@ const fetchReviewedOrders = async () => {
         
         const profileRes = await API.get('/profile/me');
         if (profileRes.data.success && profileRes.data.user) {
-          localStorage.setItem('user', JSON.stringify(profileRes.data.user));
+          updateStoredUser(profileRes.data.user);
           window.dispatchEvent(new Event('userUpdated'));
         }
       } catch (refreshErr) {

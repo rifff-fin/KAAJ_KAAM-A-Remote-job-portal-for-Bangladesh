@@ -15,6 +15,7 @@ import Toast from './Toast';
 import ConfirmationModal from './ConfirmationModal';
 import FinancialStats from './FinancialStats';
 import { formatCurrency, formatDate, formatRating } from '../utils/formatters';
+import { getUser, updateStoredUser } from '../utils/auth';
 
 export default function Profile() {
   const { userId } = useParams();
@@ -40,7 +41,7 @@ export default function Profile() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const stored = JSON.parse(localStorage.getItem('user') || 'null');
+    const stored = getUser();
     if (!stored) return navigate('/login');
 
     setUser(stored);
@@ -80,7 +81,7 @@ export default function Profile() {
         const updatedUser = res.data.user;
         setUser(updatedUser);
         setProfileUser(updatedUser);
-        localStorage.setItem('user', JSON.stringify(updatedUser));
+        updateStoredUser(updatedUser);
       }
     } catch (err) {
       console.error('Error fetching profile:', err);
@@ -227,7 +228,7 @@ export default function Profile() {
       }
     }
     setUser(updatedUser);
-    localStorage.setItem('user', JSON.stringify(updatedUser));
+    updateStoredUser(updatedUser);
     
     try {
       // Make API call in background
@@ -250,7 +251,7 @@ export default function Profile() {
       setIsFollowing(wasFollowing);
       setProfileUser(profileUser);
       setUser(user);
-      localStorage.setItem('user', JSON.stringify(user));
+      updateStoredUser(user);
       
       alert(err.response?.data?.message || 'Failed to update follow status');
     }
@@ -345,7 +346,7 @@ export default function Profile() {
         const profileRes = await API.get('/profile/me');
         if (profileRes.data.success && profileRes.data.user) {
           const updatedUser = profileRes.data.user;
-          localStorage.setItem('user', JSON.stringify(updatedUser));
+          updateStoredUser(updatedUser);
           setUser(updatedUser);
           setProfileUser(updatedUser);
         }

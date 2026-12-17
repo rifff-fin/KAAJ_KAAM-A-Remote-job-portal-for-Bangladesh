@@ -3,6 +3,7 @@ import API from '../api';
 import { useNavigate } from 'react-router-dom';
 import Toast from './Toast';
 import { Briefcase, FileText, DollarSign, Calendar, Tag, Sparkles, Users } from 'lucide-react';
+import { getUser } from '../utils/auth';
 
 export default function PostJob() {
   const [form, setForm] = useState({
@@ -16,7 +17,7 @@ export default function PostJob() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   // Block non-buyers
   useEffect(() => {

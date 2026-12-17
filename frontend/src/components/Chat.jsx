@@ -6,7 +6,7 @@ export default function Chat() {
   const { orderId } = useParams();
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState('');
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -102,3 +102,4 @@ export default function Chat() {
     </div>
   );
 }
+import { getUser } from '../utils/auth';

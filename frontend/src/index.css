@@ -1,350 +1,104 @@
-/* Import Google Font */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+/* Fonts: Inter (UI), Plus Jakarta Sans (headings), Hind Siliguri (Bangla), JetBrains Mono (ids/keys) */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=Hind+Siliguri:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
-/* Tailwind Directives */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@keyframes slide-in-right {
-  from {
-    transform: translateX(400px);
-    opacity: 0;
+/* ------------------------------------------------------------------
+   Base
+   Design tokens live in tailwind.config.js; keep this layer minimal.
+------------------------------------------------------------------ */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
   }
 
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-.animate-slide-in-right {
-  animation: slide-in-right 0.3s ease-out;
-}
-
-/* Animation for message notifications */
-@keyframes slideInRight {
-  from {
-    transform: translateX(100%);
-    opacity: 0;
+  /* Set on <html> only: it propagates to the viewport, so no element becomes a
+     scroll container and `position: sticky` keeps working. */
+  html {
+    overflow-x: hidden;
   }
 
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
+  body {
+    @apply bg-surface-muted font-sans text-ink antialiased;
+    min-height: 100vh;
   }
 
-  to {
-    opacity: 1;
-  }
-}
-
-.animate-slide-in-right {
-  animation: slideInRight 0.3s ease-out;
-}
-
-.animate-fadeIn {
-  animation: fadeIn 0.5s ease-out;
-}
-
-/* Delay utilities for typing animation */
-.delay-150 {
-  animation-delay: 150ms;
-}
-
-.delay-300 {
-  animation-delay: 300ms;
-}
-
-/* Mirror effect for video */
-.mirror {
-  transform: scaleX(-1);
-}
-
-
-/* Fade Up */
-@keyframes fade-up {
-  0% {
-    opacity: 0;
-    transform: translateY(20px);
+  #root {
+    min-height: 100vh;
   }
 
-  100% {
-    opacity: 1;
-    transform: translateY(0);
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight text-ink;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+  }
+
+  ::selection {
+    @apply bg-brand-100 text-brand-900;
+  }
+
+  /* A visible focus ring for keyboard users on anything that doesn't set its own. */
+  :focus-visible {
+    outline: 2px solid theme('colors.brand.500');
+    outline-offset: 2px;
+  }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 }
 
-.animate-fade-up {
-  animation: fade-up .6s ease-out forwards;
+/* The app shell (App.jsx) uses overflow-x-hidden, which turns it into a scroll
+   container and stops the sticky navbar from sticking. `clip` hides overflow
+   the same way without creating a scroll container. */
+#root > .overflow-x-hidden {
+  overflow-x: clip;
 }
 
-/* Float */
-@keyframes float {
-  0% {
-    transform: translateY(0px);
+/* ------------------------------------------------------------------
+   Utilities still referenced by components
+------------------------------------------------------------------ */
+@layer utilities {
+  /* Staggered typing-indicator dots (ChatWindow) */
+  .delay-150 {
+    animation-delay: 150ms;
   }
 
-  50% {
-    transform: translateY(-8px);
+  .delay-300 {
+    animation-delay: 300ms;
   }
 
-  100% {
-    transform: translateY(0px);
-  }
-}
-
-.animate-float {
-  animation: float 3s ease-in-out infinite;
-}
-
-/* Glow Pulse */
-@keyframes glow {
-  0% {
-    box-shadow: 0 0 0 rgba(59, 130, 246, 0.1);
+  /* Self-view in video calls */
+  .mirror {
+    transform: scaleX(-1);
   }
 
-  50% {
-    box-shadow: 0 0 20px rgba(59, 130, 246, 0.25);
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.line.strong') transparent;
   }
 
-  100% {
-    box-shadow: 0 0 0 rgba(59, 130, 246, 0.1);
-  }
-}
-
-.animate-glow {
-  animation: glow 2.5s ease-in-out infinite;
-}
-
-/* Slide in right */
-@keyframes slide-in-right {
-  0% {
-    transform: translateX(100%);
-    opacity: 0;
+  .scrollbar-none {
+    scrollbar-width: none;
   }
 
-  100% {
-    transform: translateX(0);
-    opacity: 1;
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
-}
-
-.animate-slide-in-right {
-  animation: slide-in-right .4s ease-out;
-}
-
-/* Smooth Fade */
-@keyframes smooth-fade {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-.animate-fade {
-  animation: smooth-fade 0.8s ease-in-out;
-}
-
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-/* Prevent any element from causing horizontal overflow */
-* {
-  max-width: 100%;
-}
-
-/* Allow specific elements to have full width within their container */
-img,
-video {
-  max-width: 100%;
-  height: auto;
-}
-
-svg {
-  max-width: 100%;
-  display: inline-block;
-  vertical-align: middle;
-}
-
-/* Ensure grids and flex containers don't overflow */
-[class*="grid"],
-[class*="flex"] {
-  max-width: 100%;
-}
-
-/* Ensure all sections and divs respect viewport */
-section,
-div {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100%;
-  width: 100%;
-  max-width: 100vw;
-  overflow-x: hidden;
-  font-family: 'Inter', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  background-color: #f9fafb;
-  color: #111827;
-  transition: background .3s ease, color .3s ease;
-}
-
-.container {
-  max-width: 1260px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0 1.2rem;
-  box-sizing: border-box;
-}
-
-/* Prevent horizontal scroll on all pages */
-.page-wrapper {
-  width: 100%;
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-/* Ensure all direct children respect container width */
-body>*,
-#root>* {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-/* Responsive container utilities */
-@media (max-width: 640px) {
-  .container {
-    padding: 0 1rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .container {
-    padding: 0 0.75rem;
-  }
-}
-
-
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  margin-bottom: .8rem;
-  font-weight: 700;
-  color: #111827;
-}
-
-/* Links */
-a {
-  color: #2563eb;
-  text-decoration: none;
-  transition: all .2s ease;
-}
-
-a:hover {
-  color: #1d4ed8;
-}
-
-/* ------------------------------------------------------
-   Buttons
------------------------------------------------------- */
-
-.btn-primary {
-  @apply bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold shadow-md;
-  transition: all .25s ease-in-out;
-}
-
-.btn-primary:hover {
-  @apply bg-blue-700;
-  transform: translateY(-2px) scale(1.03);
-}
-
-.btn-outline {
-  @apply border border-blue-500 text-blue-600 px-6 py-3 rounded-lg font-semibold;
-  transition: all .25s ease-in-out;
-}
-
-.btn-outline:hover {
-  background-color: rgba(59, 130, 246, 0.1);
-  transform: translateY(-2px) scale(1.03);
-}
-
-.btn-danger {
-  @apply bg-red-600 text-white px-4 py-2 rounded-md font-medium;
-  transition: all .2s ease;
-}
-
-.btn-danger:hover {
-  @apply bg-red-700;
-  transform: scale(1.03);
-}
-
-/* ------------------------------------------------------
-   Inputs
------------------------------------------------------- */
-
-.input-field {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  border: 1px solid #d1d5db;
-  border-radius: 0.5rem;
-  transition: all 0.2s;
-}
-
-.input-field:focus {
-  outline: none;
-  ring: 2px;
-  ring-color: #3b82f6;
-  border-color: transparent;
-}
-
-/* ------------------------------------------------------
-   Cards
------------------------------------------------------- */
-
-.card {
-  @apply bg-white border border-gray-200 rounded-2xl p-6 shadow-sm;
-  transition: all .3s ease;
-}
-
-.card:hover {
-  box-shadow: 0px 12px 35px rgba(0, 0, 0, 0.08);
-  transform: translateY(-5px) scale(1.02);
-}
-
-/* Fancy card glow */
-.card-glow:hover {
-  box-shadow: 0px 0px 25px rgba(37, 99, 235, 0.25);
-}
-
-/* Navbar Shadow */
-.navbar-shadow {
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.1);
-}
-
-/* Smooth transitions everywhere */
-button,
-.btn-primary,
-.btn-outline {
-  transition: all .3s ease-in-out;
 }

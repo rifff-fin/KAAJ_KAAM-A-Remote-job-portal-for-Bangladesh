@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import API from '../api';
 import { Star, MessageSquare, User } from 'lucide-react';
+import { getUser } from '../utils/auth';
 
 export default function ReviewPage() {
   const { orderId } = useParams();
@@ -29,7 +30,7 @@ export default function ReviewPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   useEffect(() => {
     if (!user) {

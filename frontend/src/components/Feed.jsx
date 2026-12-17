@@ -10,6 +10,7 @@ import {
   X
 } from 'lucide-react';
 import API from '../api';
+import { getUser } from '../utils/auth';
 
 export default function Feed() {
   const [posts, setPosts] = useState([]);
@@ -18,7 +19,7 @@ export default function Feed() {
   const [mediaPreview, setMediaPreview] = useState([]);
   const [commentText, setCommentText] = useState({});
   const [showComments, setShowComments] = useState({});
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getUser();
 
   useEffect(() => {
     fetchPosts();
