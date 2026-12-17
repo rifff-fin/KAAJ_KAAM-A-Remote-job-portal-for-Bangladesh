@@ -5,7 +5,6 @@
 .env.test
 .env.production
 .env
-index.js
 # Dependencies
 node_modules/
 package-lock.json
@@ -61,8 +60,6 @@ Desktop.ini
 # Uploads
 uploads/
 
-# Ignore markdown files
-.md
 /backend/node_modules/
 /frontend/node_modules/
 /node_modules/

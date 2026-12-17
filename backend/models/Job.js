@@ -1,5 +1,6 @@
 // backend/models/Job.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const jobSchema = new mongoose.Schema({
   title: {
@@ -79,8 +80,22 @@ const jobSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // Text index for search
-jobSchema.index({ title: 'text', description: 'text', tags: 'text' });
+jobSchema.index({ tags: 'text' }); // title/description are encrypted
 jobSchema.index({ postedBy: 1, status: 1 });
 jobSchema.index({ category: 1 });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+jobSchema.plugin(encryptedFields, {
+  collection: 'jobs',
+  fields: {
+    title: 'rsa',
+    description: 'rsa',
+    'interests[].message': 'rsa'
+  },
+  searchable: [
+    'title',
+    'description'
+  ]
+});
 
 module.exports = mongoose.model('Job', jobSchema);

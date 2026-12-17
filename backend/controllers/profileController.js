@@ -1,11 +1,87 @@
 const User = require('../models/User');
 const cloudinary = require('../config/cloudinary');
+const {
+  toSafeString, toNumber, toInt, isValidId, invalidId, sendServerError
+} = require('../utils/queryHelpers');
 
-// Get user profile
+// CSE447: name, contact fields, bio, experience and education are encrypted by the
+// User model plugin on save(), so every profile change below is made on a loaded
+// document followed by user.save() (never findByIdAndUpdate with these fields).
+
+const AVAILABILITY = ['available', 'unavailable', 'part-time'];
+const PROFICIENCY = ['native', 'fluent', 'conversational', 'basic'];
+const PROJECT_SIZES = ['small', 'medium', 'large', 'long-term'];
+
+// Public profile fields for seller listings (no email, phone or company contact).
+const SELLER_LIST_FIELDS = 'name profile.name profile.avatar profile.bio profile.skills profile.level ' +
+  'profile.location profile.hourlyRate profile.availability profile.languages profile.responseTime ' +
+  'rating stats createdAt';
+const FOLLOW_FIELDS = 'name profile.avatar profile.bio';
+
+/** Trimmed plain string from request input ('' for objects/arrays). */
+const str = (value, max = 500) => toSafeString(value, max).trim();
+
+const toDate = (value) => {
+  const s = toSafeString(value, 100);
+  if (!s) return undefined;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+};
+
+const toFlag = (value) => value === true || value === 'true';
+
+/** Whitelisted language entries. */
+function cleanLanguages(list) {
+  return list.slice(0, 20)
+    .map((l) => ({
+      name: str(l && l.name, 100),
+      proficiency: PROFICIENCY.includes(l && l.proficiency) ? l.proficiency : undefined
+    }))
+    .filter((l) => l.name);
+}
+
+/** Whitelisted experience entries (title/company/description are encrypted on save). */
+function cleanExperience(list) {
+  return list.slice(0, 30)
+    .map((e) => ({
+      title: str(e && e.title, 200),
+      company: str(e && e.company, 200),
+      type: ['freelance', 'company'].includes(e && e.type) ? e.type : undefined,
+      startDate: toDate(e && e.startDate),
+      endDate: toDate(e && e.endDate),
+      current: toFlag(e && e.current),
+      description: str(e && e.description, 5000)
+    }))
+    .filter((e) => e.title || e.company);
+}
+
+/** Whitelisted education entries (degree/institute are encrypted on save). */
+function cleanEducation(list) {
+  return list.slice(0, 20)
+    .map((e) => ({
+      degree: str(e && e.degree, 200),
+      institute: str(e && e.institute, 200),
+      year: toInt(e && e.year, { def: undefined, min: 1900, max: 2100 })
+    }))
+    .filter((e) => e.degree || e.institute);
+}
+
+/** Applies a validated hourly rate; returns an error message or null. */
+function applyHourlyRate(user, value, max) {
+  if (value === undefined || value === null || value === '') return null; // left unchanged
+  const rate = toNumber(value);
+  if (!Number.isFinite(rate) || rate < 0 || rate > max) {
+    return max === Infinity ? 'Hourly rate must be positive' : `Hourly rate must be between 0 and ${max}`;
+  }
+  user.profile.hourlyRate = rate;
+  return null;
+}
+
+// Get user profile (the logged-in user's own, full profile)
 const getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.params.userId || req.user.id);
-    
+    const user = await User.findById(req.user.id);
+
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -15,14 +91,16 @@ const getProfile = async (req, res) => {
     delete userProfile.password;
     delete userProfile.verificationToken;
     delete userProfile.verificationTokenExpiry;
+    delete userProfile.emailIndex;
+    delete userProfile.searchTokens;
+    delete userProfile.reportedBy; // who reported this user (and why) stays with admins
 
     res.status(200).json({
       success: true,
       user: userProfile
     });
   } catch (error) {
-    console.error('Get profile error:', error);
-    res.status(500).json({ message: 'Error fetching profile', error: error.message });
+    return sendServerError(res, error, 'Get profile error');
   }
 };
 
@@ -36,16 +114,12 @@ const updateProfile = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const {
-      name,
-      bio,
-      skills,
-      location,
-      phone,
-      website,
-      hourlyRate,
-      availability
-    } = req.body;
+    const name = str(req.body.name, 100);
+    const bio = str(req.body.bio, 5000);
+    const location = str(req.body.location, 200);
+    const phone = str(req.body.phone, 50);
+    const website = str(req.body.website, 500);
+    const { skills, hourlyRate, availability } = req.body;
 
     // Update basic profile fields
     if (name) user.profile.name = name;
@@ -56,16 +130,14 @@ const updateProfile = async (req, res) => {
 
     // Seller-specific fields
     if (user.role === 'seller') {
-      if (skills && Array.isArray(skills)) {
-        user.profile.skills = skills;
+      if (Array.isArray(skills)) {
+        user.profile.skills = skills.map((s) => str(s, 100)).filter(Boolean).slice(0, 15);
       }
-      if (hourlyRate !== undefined) {
-        if (hourlyRate < 0) {
-          return res.status(400).json({ message: 'Hourly rate must be positive' });
-        }
-        user.profile.hourlyRate = hourlyRate;
+      const rateError = applyHourlyRate(user, hourlyRate, Infinity);
+      if (rateError) {
+        return res.status(400).json({ message: rateError });
       }
-      if (availability && ['available', 'unavailable', 'part-time'].includes(availability)) {
+      if (AVAILABILITY.includes(availability)) {
         user.profile.availability = availability;
       }
     }
@@ -86,8 +158,7 @@ const updateProfile = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Update profile error:', error);
-    res.status(500).json({ message: 'Error updating profile', error: error.message });
+    return sendServerError(res, error, 'Update profile error');
   }
 };
 
@@ -133,10 +204,27 @@ const updateAvatar = async (req, res) => {
       avatar: user.profile.avatar
     });
   } catch (error) {
-    console.error('Update avatar error:', error);
-    res.status(500).json({ message: 'Error updating avatar', error: error.message });
+    return sendServerError(res, error, 'Update avatar error');
   }
 };
+
+/** Name change shared by the seller/buyer handlers; returns an error message or null. */
+function applyName(user, value) {
+  if (value === undefined) return null;
+  const name = str(value, 100);
+  if (!name) return 'Name cannot be empty';
+  user.name = name;
+  user.profile.name = name; // Keep profile.name in sync
+  return null;
+}
+
+/** Common contact/bio fields; `undefined` leaves a field unchanged, '' clears it. */
+function applyCommonFields(user, body) {
+  if (body.bio !== undefined) user.profile.bio = str(body.bio, 5000);
+  if (body.location !== undefined) user.profile.location = str(body.location, 200);
+  if (body.phone !== undefined) user.profile.phone = str(body.phone, 50);
+  if (body.website !== undefined) user.profile.website = str(body.website, 500);
+}
 
 // Update seller-specific profile fields
 const updateSellerProfile = async (req, res) => {
@@ -152,58 +240,39 @@ const updateSellerProfile = async (req, res) => {
       return res.status(403).json({ message: 'Only sellers can update seller profile' });
     }
 
-    const {
-      name,
-      bio,
-      skills,
-      location,
-      phone,
-      website,
-      hourlyRate,
-      availability,
-      languages,
-      experience,
-      education,
-      responseTime
-    } = req.body;
+    const { skills, hourlyRate, availability, languages, experience, education, responseTime } = req.body;
 
     // Update top-level name field
-    if (name !== undefined) {
-      user.name = name;
-      user.profile.name = name; // Keep profile.name in sync
+    const nameError = applyName(user, req.body.name);
+    if (nameError) {
+      return res.status(400).json({ message: nameError });
     }
 
     // Update common profile fields
-    if (bio !== undefined) user.profile.bio = bio;
-    if (location !== undefined) user.profile.location = location;
-    if (phone !== undefined) user.profile.phone = phone;
-    if (website !== undefined) user.profile.website = website;
-    
+    applyCommonFields(user, req.body);
+
     // Update seller-specific fields
-    if (skills && Array.isArray(skills)) {
+    if (Array.isArray(skills)) {
       if (skills.length > 15) {
         return res.status(400).json({ message: 'Maximum 15 skills allowed' });
       }
-      user.profile.skills = skills;
+      user.profile.skills = skills.map((s) => str(s, 100)).filter(Boolean);
     }
 
-    if (hourlyRate !== undefined) {
-      const rate = parseFloat(hourlyRate);
-      if (rate < 0 || rate > 10000) {
-        return res.status(400).json({ message: 'Hourly rate must be between 0 and 10000' });
-      }
-      user.profile.hourlyRate = rate;
+    const rateError = applyHourlyRate(user, hourlyRate, 10000);
+    if (rateError) {
+      return res.status(400).json({ message: rateError });
     }
 
-    if (availability && ['available', 'unavailable', 'part-time'].includes(availability)) {
+    if (AVAILABILITY.includes(availability)) {
       user.profile.availability = availability;
     }
 
-    // Update new fields
-    if (languages) user.profile.languages = languages;
-    if (experience) user.profile.experience = experience;
-    if (education) user.profile.education = education;
-    if (responseTime) user.profile.responseTime = responseTime;
+    // Update new fields (whitelisted sub-fields only)
+    if (Array.isArray(languages)) user.profile.languages = cleanLanguages(languages);
+    if (Array.isArray(experience)) user.profile.experience = cleanExperience(experience);
+    if (Array.isArray(education)) user.profile.education = cleanEducation(education);
+    if (responseTime) user.profile.responseTime = str(responseTime, 100);
 
     await user.save();
 
@@ -227,8 +296,7 @@ const updateSellerProfile = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Update seller profile error:', error);
-    res.status(500).json({ message: 'Error updating seller profile', error: error.message });
+    return sendServerError(res, error, 'Update seller profile error');
   }
 };
 
@@ -246,31 +314,24 @@ const updateBuyerProfile = async (req, res) => {
       return res.status(403).json({ message: 'Only buyers can update buyer profile' });
     }
 
-    const {
-      name,
-      bio,
-      location,
-      phone,
-      website,
-      companyName,
-      industry,
-      projectPreferences
-    } = req.body;
+    const { companyName, industry, projectPreferences } = req.body;
 
     // Update top-level name field
-    if (name !== undefined) {
-      user.name = name;
-      user.profile.name = name; // Keep profile.name in sync
+    const nameError = applyName(user, req.body.name);
+    if (nameError) {
+      return res.status(400).json({ message: nameError });
     }
 
     // Update buyer profile fields
-    if (bio !== undefined) user.profile.bio = bio;
-    if (location !== undefined) user.profile.location = location;
-    if (phone !== undefined) user.profile.phone = phone;
-    if (website !== undefined) user.profile.website = website;
-    if (companyName !== undefined) user.profile.companyName = companyName;
-    if (industry !== undefined) user.profile.industry = industry;
-    if (projectPreferences) user.profile.projectPreferences = projectPreferences;
+    applyCommonFields(user, req.body);
+    if (companyName !== undefined) user.profile.companyName = str(companyName, 200);
+    if (industry !== undefined) user.profile.industry = str(industry, 100);
+    if (projectPreferences && typeof projectPreferences === 'object' && !Array.isArray(projectPreferences)) {
+      user.profile.projectPreferences = {
+        budgetRange: str(projectPreferences.budgetRange, 100) || undefined,
+        projectSize: PROJECT_SIZES.includes(projectPreferences.projectSize) ? projectPreferences.projectSize : undefined
+      };
+    }
 
     await user.save();
 
@@ -294,14 +355,15 @@ const updateBuyerProfile = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Update buyer profile error:', error);
-    res.status(500).json({ message: 'Error updating buyer profile', error: error.message });
+    return sendServerError(res, error, 'Update buyer profile error');
   }
 };
 
 // Get public profile (for viewing other users)
 const getPublicProfile = async (req, res) => {
   try {
+    if (!isValidId(req.params.userId)) return invalidId(res, 'user id');
+
     const user = await User.findById(req.params.userId);
 
     if (!user) {
@@ -312,7 +374,7 @@ const getPublicProfile = async (req, res) => {
       return res.status(403).json({ message: 'User profile is not available' });
     }
 
-    // Return only public information
+    // Return only public information (no email or phone)
     const publicProfile = {
       id: user._id,
       name: user.name,
@@ -348,15 +410,16 @@ const getPublicProfile = async (req, res) => {
       user: publicProfile
     });
   } catch (error) {
-    console.error('Get public profile error:', error);
-    res.status(500).json({ message: 'Error fetching public profile', error: error.message });
+    return sendServerError(res, error, 'Get public profile error');
   }
 };
 
-// Search sellers by skills or other criteria
+// Search sellers by skills or other criteria (plain fields only; no encrypted field is queried)
 const searchSellers = async (req, res) => {
   try {
-    const { skills, minRating, maxHourlyRate, availability, page = 1, limit = 10 } = req.query;
+    const { skills, minRating, maxHourlyRate, availability } = req.query;
+    const page = toInt(req.query.page, { def: 1, min: 1, max: 1000 });
+    const limit = toInt(req.query.limit, { def: 10, min: 1, max: 50 });
 
     const query = {
       role: 'seller',
@@ -364,30 +427,32 @@ const searchSellers = async (req, res) => {
       isSuspended: false
     };
 
-    if (skills) {
-      const skillsArray = skills.split(',').map(s => s.trim());
+    const skillsArray = toSafeString(skills, 1000).split(',').map(s => s.trim()).filter(Boolean).slice(0, 20);
+    if (skillsArray.length) {
       query['profile.skills'] = { $in: skillsArray };
     }
 
-    if (minRating) {
-      query['rating.average'] = { $gte: parseFloat(minRating) };
+    const rating = toNumber(minRating);
+    if (Number.isFinite(rating)) {
+      query['rating.average'] = { $gte: rating };
     }
 
-    if (maxHourlyRate) {
-      query['profile.hourlyRate'] = { $lte: parseFloat(maxHourlyRate) };
+    const maxRate = toNumber(maxHourlyRate);
+    if (Number.isFinite(maxRate)) {
+      query['profile.hourlyRate'] = { $lte: maxRate };
     }
 
-    if (availability) {
+    if (AVAILABILITY.includes(availability)) {
       query['profile.availability'] = availability;
     }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const skip = (page - 1) * limit;
 
     const sellers = await User.find(query)
-      .select('name profile rating stats createdAt')
+      .select(SELLER_LIST_FIELDS)
       .sort({ 'rating.average': -1, 'stats.completedOrders': -1 })
       .skip(skip)
-      .limit(parseInt(limit));
+      .limit(limit);
 
     const total = await User.countDocuments(query);
 
@@ -395,15 +460,14 @@ const searchSellers = async (req, res) => {
       success: true,
       sellers,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page,
+        limit,
         total,
-        pages: Math.ceil(total / parseInt(limit))
+        pages: Math.ceil(total / limit)
       }
     });
   } catch (error) {
-    console.error('Search sellers error:', error);
-    res.status(500).json({ message: 'Error searching sellers', error: error.message });
+    return sendServerError(res, error, 'Search sellers error');
   }
 };
 
@@ -446,7 +510,8 @@ const updateUserStats = async (userId, statsUpdate) => {
 const blockUser = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { targetUserId } = req.body;
+    const targetUserId = toSafeString(req.body.targetUserId);
+    if (!isValidId(targetUserId)) return invalidId(res, 'user id');
 
     if (userId === targetUserId) {
       return res.status(400).json({ message: 'You cannot block yourself' });
@@ -469,8 +534,7 @@ const blockUser = async (req, res) => {
       message: 'User blocked successfully'
     });
   } catch (error) {
-    console.error('Block user error:', error);
-    res.status(500).json({ message: 'Error blocking user', error: error.message });
+    return sendServerError(res, error, 'Block user error');
   }
 };
 
@@ -478,7 +542,8 @@ const blockUser = async (req, res) => {
 const unblockUser = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { targetUserId } = req.body;
+    const targetUserId = toSafeString(req.body.targetUserId);
+    if (!isValidId(targetUserId)) return invalidId(res, 'user id');
 
     const user = await User.findById(userId);
     if (!user) {
@@ -493,8 +558,7 @@ const unblockUser = async (req, res) => {
       message: 'User unblocked successfully'
     });
   } catch (error) {
-    console.error('Unblock user error:', error);
-    res.status(500).json({ message: 'Error unblocking user', error: error.message });
+    return sendServerError(res, error, 'Unblock user error');
   }
 };
 
@@ -502,13 +566,15 @@ const unblockUser = async (req, res) => {
 const reportUser = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { targetUserId, reason } = req.body;
+    const targetUserId = toSafeString(req.body.targetUserId);
+    const reason = str(req.body.reason, 2000);
+    if (!isValidId(targetUserId)) return invalidId(res, 'user id');
 
     if (userId === targetUserId) {
       return res.status(400).json({ message: 'You cannot report yourself' });
     }
 
-    if (!reason || reason.trim().length < 10) {
+    if (reason.length < 10) {
       return res.status(400).json({ message: 'Please provide a detailed reason (at least 10 characters)' });
     }
 
@@ -519,16 +585,17 @@ const reportUser = async (req, res) => {
 
     // Check if already reported by this user
     const alreadyReported = targetUser.reportedBy.some(
-      report => report.user.toString() === userId
+      report => report.user && report.user.toString() === userId
     );
 
     if (alreadyReported) {
       return res.status(400).json({ message: 'You have already reported this user' });
     }
 
+    // push + save (not $push) so the reason is encrypted
     targetUser.reportedBy.push({
       user: userId,
-      reason: reason.trim(),
+      reason,
       reportedAt: new Date()
     });
 
@@ -539,8 +606,7 @@ const reportUser = async (req, res) => {
       message: 'User reported successfully. Our team will review this report.'
     });
   } catch (error) {
-    console.error('Report user error:', error);
-    res.status(500).json({ message: 'Error reporting user', error: error.message });
+    return sendServerError(res, error, 'Report user error');
   }
 };
 
@@ -549,6 +615,7 @@ const followUser = async (req, res) => {
   try {
     const userId = req.user.id;
     const { targetUserId } = req.params;
+    if (!isValidId(targetUserId)) return invalidId(res, 'user id');
 
     if (userId === targetUserId) {
       return res.status(400).json({ message: 'You cannot follow yourself' });
@@ -557,7 +624,7 @@ const followUser = async (req, res) => {
     const user = await User.findById(userId);
     const targetUser = await User.findById(targetUserId);
 
-    if (!targetUser) {
+    if (!user || !targetUser) {
       return res.status(404).json({ message: 'User not found' });
     }
 
@@ -582,8 +649,7 @@ const followUser = async (req, res) => {
       followersCount: targetUser.followers.length
     });
   } catch (error) {
-    console.error('Follow user error:', error);
-    res.status(500).json({ message: 'Error following user', error: error.message });
+    return sendServerError(res, error, 'Follow user error');
   }
 };
 
@@ -592,6 +658,7 @@ const unfollowUser = async (req, res) => {
   try {
     const userId = req.user.id;
     const { targetUserId } = req.params;
+    if (!isValidId(targetUserId)) return invalidId(res, 'user id');
 
     if (userId === targetUserId) {
       return res.status(400).json({ message: 'Invalid operation' });
@@ -600,7 +667,7 @@ const unfollowUser = async (req, res) => {
     const user = await User.findById(userId);
     const targetUser = await User.findById(targetUserId);
 
-    if (!targetUser) {
+    if (!user || !targetUser) {
       return res.status(404).json({ message: 'User not found' });
     }
 
@@ -628,16 +695,17 @@ const unfollowUser = async (req, res) => {
       followersCount: targetUser.followers.length
     });
   } catch (error) {
-    console.error('Unfollow user error:', error);
-    res.status(500).json({ message: 'Error unfollowing user', error: error.message });
+    return sendServerError(res, error, 'Unfollow user error');
   }
 };
 
 // Get user's followers
 const getFollowers = async (req, res) => {
   try {
-    const userId = req.params.userId || req.user.id;
-    const user = await User.findById(userId).populate('followers', 'name email profile.avatar profile.bio');
+    const userId = req.params.userId || req.user?.id;
+    if (!isValidId(userId)) return invalidId(res, 'user id');
+
+    const user = await User.findById(userId).select('followers').populate('followers', FOLLOW_FIELDS);
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -649,16 +717,17 @@ const getFollowers = async (req, res) => {
       count: user.followers.length
     });
   } catch (error) {
-    console.error('Get followers error:', error);
-    res.status(500).json({ message: 'Error fetching followers', error: error.message });
+    return sendServerError(res, error, 'Get followers error');
   }
 };
 
 // Get user's following
 const getFollowing = async (req, res) => {
   try {
-    const userId = req.params.userId || req.user.id;
-    const user = await User.findById(userId).populate('following', 'name email profile.avatar profile.bio');
+    const userId = req.params.userId || req.user?.id;
+    if (!isValidId(userId)) return invalidId(res, 'user id');
+
+    const user = await User.findById(userId).select('following').populate('following', FOLLOW_FIELDS);
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -670,8 +739,7 @@ const getFollowing = async (req, res) => {
       count: user.following.length
     });
   } catch (error) {
-    console.error('Get following error:', error);
-    res.status(500).json({ message: 'Error fetching following', error: error.message });
+    return sendServerError(res, error, 'Get following error');
   }
 };
 

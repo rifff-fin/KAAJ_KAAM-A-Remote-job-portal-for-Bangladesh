@@ -9,7 +9,8 @@ const axios = require('axios');
  */
 async function verifyTurnstileToken(token, remoteip = null) {
   const secretKey = process.env.TURNSTILE_SECRET_KEY;
-  const isDevelopment = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
+  // Tests and local development may run without a Turnstile secret; production never does.
+  const isDevelopment = ['development', 'test'].includes(process.env.NODE_ENV) || !process.env.NODE_ENV;
 
   // In development mode, allow skipping Turnstile if not configured properly
   if (isDevelopment && !secretKey) {

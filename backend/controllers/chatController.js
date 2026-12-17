@@ -3,24 +3,42 @@ const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const User = require('../models/User');
 const Order = require('../models/Order');
+const { toSafeString, toInt, isValidId, invalidId, sendServerError } = require('../utils/queryHelpers');
+
+// Users shown in a conversation: public fields only (no email/phone). Anyone can
+// open a conversation with anyone, so contact details are never exposed here.
+const PARTICIPANT_FIELDS = 'name profile.avatar profile.bio profile.location profile.skills rating';
+
+/** True if `userId` is one of the conversation's participants (populated or not). */
+const isParticipant = (conversation, userId) =>
+  conversation.participants.some((p) => String((p && p._id) || p) === String(userId));
+
+/**
+ * Updates the conversation preview. lastMessage.text is encrypted, so it must be
+ * written through save() (a findByIdAndUpdate would be refused by the plugin).
+ */
+async function setLastMessage(conversation, text, senderId) {
+  conversation.set('lastMessage.text', text);
+  conversation.set('lastMessage.sender', senderId);
+  conversation.set('lastMessage.timestamp', new Date());
+  conversation.updatedAt = new Date();
+  await conversation.save();
+}
 
 // ────── Get or Create Conversation ──────
 const getOrCreateConversation = async (req, res) => {
   try {
-    const { participantId, orderId, gigId, jobId } = req.body;
+    const participantId = toSafeString(req.body.participantId);
+    const { orderId, gigId, jobId } = req.body;
     const userId = req.user.id;
-
-    console.log('Creating conversation:', {
-      userId,
-      participantId,
-      orderId,
-      gigId,
-      jobId
-    });
 
     // Validate participants
     if (!participantId) {
       return res.status(400).json({ message: 'Participant ID required' });
+    }
+    if (!isValidId(participantId)) return invalidId(res, 'participant id');
+    for (const [name, value] of Object.entries({ orderId, gigId, jobId })) {
+      if (value !== undefined && value !== null && value !== '' && !isValidId(value)) return invalidId(res, name);
     }
 
     // Check if user is trying to message themselves
@@ -29,7 +47,7 @@ const getOrCreateConversation = async (req, res) => {
     }
 
     // Verify participant exists
-    const participant = await User.findById(participantId);
+    const participant = await User.findById(participantId).select('_id');
     if (!participant) {
       return res.status(404).json({ message: 'Participant not found' });
     }
@@ -37,7 +55,7 @@ const getOrCreateConversation = async (req, res) => {
     // Check if conversation already exists (regardless of order/gig/job)
     let conversation = await Conversation.findOne({
       participants: { $all: [userId, participantId] }
-    }).populate('participants', 'name email profile.avatar rating');
+    }).populate('participants', PARTICIPANT_FIELDS);
 
     if (!conversation) {
       // Create new conversation
@@ -48,16 +66,12 @@ const getOrCreateConversation = async (req, res) => {
         ...(jobId && { jobId })
       });
 
-      conversation = await conversation.populate('participants', 'name email profile.avatar rating');
-      console.log('Created new conversation:', conversation._id);
-    } else {
-      console.log('Found existing conversation:', conversation._id);
+      conversation = await conversation.populate('participants', PARTICIPANT_FIELDS);
     }
 
     res.json(conversation);
   } catch (err) {
-    console.error('Error in getOrCreateConversation:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getOrCreateConversation');
   }
 };
 
@@ -65,21 +79,18 @@ const getOrCreateConversation = async (req, res) => {
 const getConversations = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { limit = 20, skip = 0 } = req.query;
-
-    console.log('Fetching conversations for user:', userId);
+    const limit = toInt(req.query.limit, { def: 20, min: 1, max: 100 });
+    const skip = toInt(req.query.skip, { def: 0, min: 0, max: 100000 });
 
     const conversations = await Conversation.find({
       participants: userId,
       isActive: true
     })
-      .populate('participants', 'name email profile.avatar rating')
+      .populate('participants', PARTICIPANT_FIELDS)
       .populate('lastMessage.sender', 'name profile.avatar')
       .sort({ updatedAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip));
-
-    console.log(`Found ${conversations.length} conversations`);
+      .limit(limit)
+      .skip(skip);
 
     const total = await Conversation.countDocuments({
       participants: userId,
@@ -92,9 +103,7 @@ const getConversations = async (req, res) => {
       hasMore: skip + limit < total
     });
   } catch (err) {
-    console.error('Error in getConversations:', err);
-    console.error('Error stack:', err.stack);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getConversations');
   }
 };
 
@@ -103,9 +112,10 @@ const getConversationById = async (req, res) => {
   try {
     const { conversationId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(conversationId)) return invalidId(res, 'conversation id');
 
     const conversation = await Conversation.findById(conversationId)
-      .populate('participants', 'name email profile.avatar rating')
+      .populate('participants', PARTICIPANT_FIELDS)
       .populate('lastMessage.sender', 'name profile.avatar');
 
     if (!conversation) {
@@ -113,14 +123,13 @@ const getConversationById = async (req, res) => {
     }
 
     // Verify user is participant
-    if (!conversation.participants.some(p => p._id.toString() === userId)) {
+    if (!isParticipant(conversation, userId)) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
     res.json(conversation);
   } catch (err) {
-    console.error('Error in getConversationById:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getConversationById');
   }
 };
 
@@ -128,24 +137,26 @@ const getConversationById = async (req, res) => {
 const getMessages = async (req, res) => {
   try {
     const { conversationId } = req.params;
-    const { limit = 50, skip = 0 } = req.query;
+    const limit = toInt(req.query.limit, { def: 50, min: 1, max: 200 });
+    const skip = toInt(req.query.skip, { def: 0, min: 0, max: 1000000 });
     const userId = req.user.id;
+    if (!isValidId(conversationId)) return invalidId(res, 'conversation id');
 
     // Verify user is participant
     const conversation = await Conversation.findById(conversationId);
-    if (!conversation || !conversation.participants.includes(userId)) {
+    if (!conversation || !isParticipant(conversation, userId)) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
     const messages = await Message.find({ conversationId })
       .populate('sender', 'name profile.avatar')
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip));
+      .limit(limit)
+      .skip(skip);
 
     const total = await Message.countDocuments({ conversationId });
 
-    // Mark messages as read
+    // Mark messages as read (readBy is not encrypted: atomic update is fine)
     await Message.updateMany(
       {
         conversationId,
@@ -167,8 +178,7 @@ const getMessages = async (req, res) => {
       hasMore: skip + limit < total
     });
   } catch (err) {
-    console.error('Error in getMessages:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getMessages');
   }
 };
 
@@ -176,8 +186,9 @@ const getMessages = async (req, res) => {
 const sendMessage = async (req, res) => {
   try {
     const { conversationId } = req.params;
-    const { text } = req.body;
+    const text = toSafeString(req.body.text, 10000);
     const userId = req.user.id;
+    if (!isValidId(conversationId)) return invalidId(res, 'conversation id');
     
     // Handle file attachments
     let attachments = [];
@@ -234,7 +245,7 @@ const sendMessage = async (req, res) => {
     }
 
     // Trim text and check if we have content
-    const trimmedText = text?.trim();
+    const trimmedText = text.trim();
     
     if (!trimmedText && attachments.length === 0) {
       return res.status(400).json({ message: 'Message text or attachments required' });
@@ -246,7 +257,7 @@ const sendMessage = async (req, res) => {
       return res.status(404).json({ message: 'Conversation not found' });
     }
     
-    if (!conversation.participants.some(p => p.toString() === userId)) {
+    if (!isParticipant(conversation, userId)) {
       return res.status(403).json({ message: 'Unauthorized - You are not a participant in this conversation' });
     }
 
@@ -270,17 +281,7 @@ const sendMessage = async (req, res) => {
     // Update conversation - use appropriate text for last message
     const lastMessageText = trimmedText || (attachments.length > 0 ? '📎 Attachment' : '');
     
-    await Conversation.findByIdAndUpdate(
-      conversationId,
-      {
-        lastMessage: {
-          text: lastMessageText,
-          sender: userId,
-          timestamp: new Date()
-        },
-        updatedAt: new Date()
-      }
-    );
+    await setLastMessage(conversation, lastMessageText, userId);
 
     // Populate sender info
     await message.populate('sender', 'name profile.avatar');
@@ -341,8 +342,7 @@ const sendMessage = async (req, res) => {
 
     res.status(201).json(message);
   } catch (err) {
-    console.error('Error in sendMessage:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in sendMessage');
   }
 };
 
@@ -351,7 +351,15 @@ const markAsRead = async (req, res) => {
   try {
     const { conversationId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(conversationId)) return invalidId(res, 'conversation id');
 
+    // Only participants may mark a conversation's messages as read
+    const conversation = await Conversation.findById(conversationId).select('participants');
+    if (!conversation || !isParticipant(conversation, userId)) {
+      return res.status(403).json({ message: 'Unauthorized' });
+    }
+
+    // readBy is not encrypted: atomic update is fine
     await Message.updateMany(
       {
         conversationId,
@@ -369,8 +377,7 @@ const markAsRead = async (req, res) => {
 
     res.json({ message: 'Messages marked as read' });
   } catch (err) {
-    console.error('Error in markAsRead:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in markAsRead');
   }
 };
 
@@ -379,19 +386,19 @@ const deleteConversation = async (req, res) => {
   try {
     const { conversationId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(conversationId)) return invalidId(res, 'conversation id');
 
     const conversation = await Conversation.findById(conversationId);
-    if (!conversation || !conversation.participants.includes(userId)) {
+    if (!conversation || !isParticipant(conversation, userId)) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
-    // Soft delete
+    // Soft delete (isActive is a plain field: atomic update is fine)
     await Conversation.findByIdAndUpdate(conversationId, { isActive: false });
 
     res.json({ message: 'Conversation deleted' });
   } catch (err) {
-    console.error('Error in deleteConversation:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in deleteConversation');
   }
 };
 
@@ -400,14 +407,17 @@ const getUnreadCount = async (req, res) => {
   try {
     const userId = req.user.id;
 
+    // Only messages from other people in the user's own conversations
+    const conversationIds = await Conversation.find({ participants: userId }).distinct('_id');
     const unreadCount = await Message.countDocuments({
+      conversationId: { $in: conversationIds },
+      sender: { $ne: userId },
       'readBy.userId': { $ne: userId }
     });
 
     res.json({ unreadCount });
   } catch (err) {
-    console.error('Error in getUnreadCount:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getUnreadCount');
   }
 };
 
@@ -415,12 +425,15 @@ const getUnreadCount = async (req, res) => {
 const saveCallRecord = async (req, res) => {
   try {
     const { conversationId } = req.params;
-    const { callType, duration, status } = req.body;
+    const callType = toSafeString(req.body.callType, 20);
+    const status = toSafeString(req.body.status, 20);
+    const duration = toInt(req.body.duration, { def: 0, min: 0, max: 7 * 24 * 3600 });
     const userId = req.user.id;
+    if (!isValidId(conversationId)) return invalidId(res, 'conversation id');
 
     // Verify user is participant
     const conversation = await Conversation.findById(conversationId);
-    if (!conversation || !conversation.participants.includes(userId)) {
+    if (!conversation || !isParticipant(conversation, userId)) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
@@ -438,18 +451,8 @@ const saveCallRecord = async (req, res) => {
       }
     });
 
-    // Update conversation
-    await Conversation.findByIdAndUpdate(
-      conversationId,
-      {
-        lastMessage: {
-          text: `${callType === 'video' ? 'Video' : 'Voice'} call`,
-          sender: userId,
-          timestamp: new Date()
-        },
-        updatedAt: new Date()
-      }
-    );
+    // Update conversation preview (encrypted field → save())
+    await setLastMessage(conversation, `${callType === 'video' ? 'Video' : 'Voice'} call`, userId);
 
     // Populate sender info
     await message.populate('sender', 'name profile.avatar');
@@ -469,8 +472,7 @@ const saveCallRecord = async (req, res) => {
 
     res.status(201).json(message);
   } catch (err) {
-    console.error('Error in saveCallRecord:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in saveCallRecord');
   }
 };
 

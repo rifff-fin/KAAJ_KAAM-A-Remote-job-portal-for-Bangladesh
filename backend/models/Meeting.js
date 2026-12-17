@@ -1,5 +1,6 @@
 // backend/models/Meeting.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const meetingSchema = new mongoose.Schema({
   conversationId: {
@@ -135,5 +136,16 @@ meetingSchema.methods.allParticipantsAccepted = function() {
     return response && response.status === 'accepted';
   });
 };
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+meetingSchema.plugin(encryptedFields, {
+  collection: 'meetings',
+  fields: {
+    title: 'rsa',
+    agenda: 'rsa',
+    notes: 'rsa',
+    cancellationReason: 'rsa'
+  }
+});
 
 module.exports = mongoose.model('Meeting', meetingSchema);

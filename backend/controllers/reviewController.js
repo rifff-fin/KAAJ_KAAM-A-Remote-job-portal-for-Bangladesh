@@ -4,12 +4,56 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { sendEmail } = require('../services/emailService');
+const {
+  toSafeString, toInt, toNumber, toBool, isValidId, invalidId, sendServerError
+} = require('../utils/queryHelpers');
+
+const CATEGORY_KEYS = [
+  'communication', 'quality', 'timeliness', 'professionalism',
+  'clientBehavior', 'clearInstructions', 'paymentOnTime'
+];
+const MAX_COMMENT_LENGTH = 5000;
+
+/** Rating 1–5 from request input, or null. */
+function toRating(value) {
+  const n = toNumber(value);
+  return Number.isFinite(n) && n >= 1 && n <= 5 ? n : null;
+}
+
+/** Whitelisted category scores (each 1–5); anything else is dropped. */
+function toCategories(value) {
+  const out = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const key of CATEGORY_KEYS) {
+    const score = toRating(value[key]);
+    if (score !== null) out[key] = score;
+  }
+  return out;
+}
+
+/** Hides who wrote an anonymous review (public endpoint). */
+function maskAnonymous(review) {
+  const obj = review.toJSON();
+  if (obj.isAnonymous) obj.reviewer = { name: 'Anonymous' };
+  return obj;
+}
 
 // ────── Create Review ──────
 const createReview = async (req, res) => {
   try {
-    const { orderId, rating, comment, categories, isAnonymous, recommendation } = req.body;
+    const orderId = toSafeString(req.body.orderId);
+    const rating = toRating(req.body.rating);
+    const comment = toSafeString(req.body.comment, MAX_COMMENT_LENGTH).trim();
+    const { recommendation } = req.body;
     const reviewerId = req.user.id;
+
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
+    if (rating === null) {
+      return res.status(400).json({ message: 'Rating must be between 1 and 5' });
+    }
+    if (!comment) {
+      return res.status(400).json({ message: 'Review comment is required' });
+    }
 
     // Validate order
     const order = await Order.findById(orderId);
@@ -38,7 +82,7 @@ const createReview = async (req, res) => {
     }
 
     // Check if already reviewed
-    const existing = await Review.findOne({ order: orderId, reviewer: reviewerId });
+    const existing = await Review.exists({ order: orderId, reviewer: reviewerId });
     if (existing) {
       return res.status(400).json({ message: 'You already reviewed this order' });
     }
@@ -50,18 +94,19 @@ const createReview = async (req, res) => {
       reviewee: reviewee,
       rating,
       comment,
-      categories: categories || {},
-      isAnonymous: isAnonymous || false
+      categories: toCategories(req.body.categories),
+      isAnonymous: toBool(req.body.isAnonymous)
     };
 
     if (isFreelancerReview && recommendation !== undefined) {
-      reviewData.recommendation = recommendation;
+      reviewData.recommendation = toBool(recommendation);
     }
 
     const review = await Review.create(reviewData);
 
     // Update reviewee rating
-    const reviews = await Review.find({ reviewee: reviewee });
+    // Only the plain numeric fields are needed (avoids decrypting every comment)
+    const reviews = await Review.find({ reviewee: reviewee }).select('rating categories');
     const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
 
     // Calculate average categories based on review type
@@ -85,6 +130,7 @@ const createReview = async (req, res) => {
       };
     }
 
+    // Ratings are plain numbers: an atomic update is fine
     await User.findByIdAndUpdate(reviewee, {
       'rating.average': avgRating,
       'rating.count': reviews.length,
@@ -92,17 +138,22 @@ const createReview = async (req, res) => {
     });
 
     // Check if both parties have now reviewed the order
-    const buyerReview = await Review.findOne({ order: orderId, reviewer: order.buyer });
-    const sellerReview = await Review.findOne({ order: orderId, reviewer: order.seller });
+    const buyerReview = await Review.exists({ order: orderId, reviewer: order.buyer });
+    const sellerReview = await Review.exists({ order: orderId, reviewer: order.seller });
 
-    // If both have reviewed, mark as completed
-    if (buyerReview && sellerReview && order.status === 'delivered') {
-      order.status = 'completed';
-      order.completionDate = new Date();
-      await order.save();
+    // If both have reviewed, mark as completed. The status change is atomic, so
+    // only one request can complete the order and credit the seller (no double pay).
+    const completed = buyerReview && sellerReview && order.status === 'delivered'
+      ? await Order.findOneAndUpdate(
+        { _id: order._id, status: 'delivered' },
+        { $set: { status: 'completed', completionDate: new Date() } },
+        { new: true }
+      )
+      : null;
 
+    if (completed) {
       // Credit seller's wallet when order is completed
-      const sellerAmount = order.payment?.sellerAmount || (order.price * 0.90);
+      const sellerAmount = completed.sellerAmount || (completed.price * 0.90);
       await User.findByIdAndUpdate(order.seller, {
         $inc: {
           'wallet.balance': sellerAmount,
@@ -111,18 +162,23 @@ const createReview = async (req, res) => {
       });
     }
 
-    // Create notification
-    const notification = await Notification.create({
-      recipient: reviewee,
-      type: 'review_received',
-      title: `New ${rating}-star review`,
-      message: `You received a review: "${comment.substring(0, 50)}..."`,
-      relatedId: review._id,
-      relatedModel: 'Review'
-    });
+    // Create notification (never fails the review itself)
+    let notification = null;
+    try {
+      notification = await Notification.create({
+        recipient: reviewee,
+        type: 'review_received',
+        title: `New ${rating}-star review`,
+        message: `You received a review: "${comment.substring(0, 50)}..."`,
+        relatedId: review._id,
+        relatedModel: 'Review'
+      });
+    } catch (notifErr) {
+      console.error('Error creating notification:', notifErr);
+    }
 
     // Emit socket notification
-    if (global.io) {
+    if (global.io && notification) {
       global.io.to(`user_${reviewee}`).emit('new_notification', notification);
     }
 
@@ -145,8 +201,7 @@ const createReview = async (req, res) => {
 
     res.status(201).json(review);
   } catch (err) {
-    console.error('Error in createReview:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in createReview');
   }
 };
 
@@ -154,25 +209,26 @@ const createReview = async (req, res) => {
 const getUserReviews = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { limit = 20, skip = 0 } = req.query;
+    if (!isValidId(userId)) return invalidId(res, 'user id');
+    const limit = toInt(req.query.limit, { def: 20, min: 1, max: 100 });
+    const skip = toInt(req.query.skip, { def: 0, min: 0, max: 100000 });
 
     const reviews = await Review.find({ reviewee: userId })
       .populate('reviewer', 'name profile.avatar')
       .populate('order', 'title')
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip));
+      .limit(limit)
+      .skip(skip);
 
     const total = await Review.countDocuments({ reviewee: userId });
 
     res.json({
-      reviews,
+      reviews: reviews.map(maskAnonymous),
       total,
       hasMore: skip + limit < total
     });
   } catch (err) {
-    console.error('Error in getUserReviews:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getUserReviews');
   }
 };
 
@@ -180,14 +236,15 @@ const getUserReviews = async (req, res) => {
 const getGivenReviews = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { limit = 20, skip = 0 } = req.query;
+    const limit = toInt(req.query.limit, { def: 20, min: 1, max: 100 });
+    const skip = toInt(req.query.skip, { def: 0, min: 0, max: 100000 });
 
     const reviews = await Review.find({ reviewer: userId })
       .populate('reviewee', 'name profile.avatar')
       .populate('order', '_id title')
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip));
+      .limit(limit)
+      .skip(skip);
 
     const total = await Review.countDocuments({ reviewer: userId });
 
@@ -197,8 +254,7 @@ const getGivenReviews = async (req, res) => {
       hasMore: skip + limit < total
     });
   } catch (err) {
-    console.error('Error in getGivenReviews:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getGivenReviews');
   }
 };
 
@@ -206,8 +262,15 @@ const getGivenReviews = async (req, res) => {
 const updateReview = async (req, res) => {
   try {
     const { reviewId } = req.params;
-    const { rating, comment, categories } = req.body;
     const userId = req.user.id;
+    if (!isValidId(reviewId)) return invalidId(res, 'review id');
+
+    const hasRating = req.body.rating !== undefined && req.body.rating !== null && req.body.rating !== '';
+    const rating = toRating(req.body.rating);
+    if (hasRating && rating === null) {
+      return res.status(400).json({ message: 'Rating must be between 1 and 5' });
+    }
+    const comment = toSafeString(req.body.comment, MAX_COMMENT_LENGTH).trim();
 
     const review = await Review.findById(reviewId);
     if (!review) {
@@ -218,13 +281,17 @@ const updateReview = async (req, res) => {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
-    review.rating = rating || review.rating;
-    review.comment = comment || review.comment;
-    review.categories = categories || review.categories;
+    // Whitelisted fields only; save() re-encrypts the comment
+    if (rating !== null) review.rating = rating;
+    if (comment) review.comment = comment;
+    if (req.body.categories !== undefined) {
+      const categories = toCategories(req.body.categories);
+      if (Object.keys(categories).length) review.categories = categories;
+    }
     await review.save();
 
     // Recalculate seller rating
-    const reviews = await Review.find({ reviewee: review.reviewee });
+    const reviews = await Review.find({ reviewee: review.reviewee }).select('rating');
     const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
 
     await User.findByIdAndUpdate(review.reviewee, {
@@ -234,8 +301,7 @@ const updateReview = async (req, res) => {
 
     res.json(review);
   } catch (err) {
-    console.error('Error in updateReview:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in updateReview');
   }
 };
 
@@ -244,6 +310,7 @@ const deleteReview = async (req, res) => {
   try {
     const { reviewId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(reviewId)) return invalidId(res, 'review id');
 
     const review = await Review.findById(reviewId);
     if (!review) {
@@ -257,7 +324,7 @@ const deleteReview = async (req, res) => {
     await Review.findByIdAndDelete(reviewId);
 
     // Recalculate seller rating
-    const reviews = await Review.find({ reviewee: review.reviewee });
+    const reviews = await Review.find({ reviewee: review.reviewee }).select('rating');
     if (reviews.length > 0) {
       const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
       await User.findByIdAndUpdate(review.reviewee, {
@@ -273,8 +340,7 @@ const deleteReview = async (req, res) => {
 
     res.json({ message: 'Review deleted' });
   } catch (err) {
-    console.error('Error in deleteReview:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in deleteReview');
   }
 };
 

@@ -1,17 +1,32 @@
 const Gig = require('../models/Gig');
 const cloudinary = require('../config/cloudinary');
 const fs = require('fs');
+const { searchFilter } = require('../security/blindIndex');
+const {
+  toSafeString, containsRegex, isValidId, invalidId, toNumber, sendServerError
+} = require('../utils/queryHelpers');
+
+// Public seller fields shown with a gig (never the seller's email or phone).
+const SELLER_FIELDS = 'name profile.name profile.avatar profile.bio profile.level profile.skills profile.availability rating';
 
 /* ===============================
    CREATE A NEW GIG
 ================================ */
 exports.createGig = async (req, res) => {
   try {
-    const { title, description, category, price, deliveryTime } = req.body;
+    const title = toSafeString(req.body.title, 200).trim();
+    const description = toSafeString(req.body.description).trim();
+    const category = toSafeString(req.body.category, 100).trim();
+    const price = toNumber(req.body.price);
+    const deliveryTime = toNumber(req.body.deliveryTime);
     const seller = req.user.id;
 
-    if (!title || !description || !category || !price || !deliveryTime) {
+    if (!title || !description || !category || !req.body.price || !req.body.deliveryTime) {
       return res.status(400).json({ message: 'All fields are required' });
+    }
+
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(deliveryTime) || deliveryTime <= 0) {
+      return res.status(400).json({ message: 'Price and delivery time must be positive numbers' });
     }
 
     let image = '';
@@ -23,6 +38,7 @@ exports.createGig = async (req, res) => {
         image = result.secure_url;
         fs.unlink(req.file.path, () => {});
       } catch (err) {
+        console.error('Gig image upload failed:', err);
         return res.status(500).json({ message: 'Image upload failed' });
       }
     }
@@ -31,8 +47,8 @@ exports.createGig = async (req, res) => {
       title,
       description,
       category,
-      basePrice: Number(price),
-      deliveryDays: Number(deliveryTime),
+      basePrice: price,
+      deliveryDays: deliveryTime,
       thumbnail: image,
       images: image ? [image] : [],
       seller
@@ -44,7 +60,7 @@ exports.createGig = async (req, res) => {
       gig
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Create gig error');
   }
 };
 
@@ -53,22 +69,26 @@ exports.createGig = async (req, res) => {
 ================================ */
 exports.getAllGigs = async (req, res) => {
   try {
-    const { search, category } = req.query;
-    let query = {};
+    const search = toSafeString(req.query.search, 200).trim();
+    const category = toSafeString(req.query.category, 100);
+    const conditions = [];
 
     if (search) {
-      query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
-      ];
+      // title/description are encrypted: whole-word match through blind-index
+      // tokens (prefix/substring matching on ciphertext is impossible). Plain
+      // fields keep an escaped substring match.
+      const rx = containsRegex(search);
+      conditions.push({ $or: [searchFilter(search), { category: rx }, { tags: rx }].filter(Boolean) });
     }
 
     if (category && category !== 'all') {
-      query.category = category;
+      conditions.push({ category });
     }
 
+    const query = conditions.length ? { $and: conditions } : {};
+
     const gigs = await Gig.find(query)
-      .populate('seller', 'name email profile rating');
+      .populate('seller', SELLER_FIELDS);
 
     // ✅ FILTER UNAVAILABLE SELLERS
     const filteredGigs = gigs.filter(gig =>
@@ -84,7 +104,7 @@ exports.getAllGigs = async (req, res) => {
       const clicks = gig.stats?.views || 0;
       const sellerRating = gig.seller?.rating?.average || 0;
       const kkRating = orders + clicks + (sellerRating * 10);
-      
+
       return {
         ...gig.toObject(),
         kkRating
@@ -96,7 +116,7 @@ exports.getAllGigs = async (req, res) => {
 
     res.json(gigsWithRating);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get gigs error');
   }
 };
 
@@ -110,7 +130,7 @@ exports.getMyGigs = async (req, res) => {
 
     res.json(gigs);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get my gigs error');
   }
 };
 
@@ -119,8 +139,10 @@ exports.getMyGigs = async (req, res) => {
 ================================ */
 exports.getGig = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'gig id');
+
     const gig = await Gig.findById(req.params.id)
-      .populate('seller', 'name email profile rating');
+      .populate('seller', SELLER_FIELDS);
 
     if (!gig) {
       return res.status(404).json({ message: 'Gig not found' });
@@ -134,14 +156,14 @@ exports.getGig = async (req, res) => {
       return res.status(404).json({ message: 'Gig not available' });
     }
 
-    // ✅ INCREMENT CLICK/VIEW COUNT
+    // ✅ INCREMENT CLICK/VIEW COUNT (plain counter: atomic update is fine)
     await Gig.findByIdAndUpdate(req.params.id, {
       $inc: { 'stats.views': 1 }
     });
 
     res.json(gig);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get gig error');
   }
 };
 
@@ -150,6 +172,8 @@ exports.getGig = async (req, res) => {
 ================================ */
 exports.updateGig = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'gig id');
+
     const gig = await Gig.findById(req.params.id);
 
     if (!gig) {
@@ -165,14 +189,19 @@ exports.updateGig = async (req, res) => {
       const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
       if (gig.lastEditedAt > oneWeekAgo) {
         const nextEditDate = new Date(gig.lastEditedAt.getTime() + 7 * 24 * 60 * 60 * 1000);
-        return res.status(403).json({ 
+        return res.status(403).json({
           message: 'You can only edit your gig once per week',
           nextEditDate: nextEditDate.toISOString()
         });
       }
     }
 
-    const { title, description, category, price, deliveryTime } = req.body;
+    // Whitelisted fields only (no seller/stats/status from the client)
+    const title = toSafeString(req.body.title, 200).trim();
+    const description = toSafeString(req.body.description).trim();
+    const category = toSafeString(req.body.category, 100).trim();
+    const price = toNumber(req.body.price);
+    const deliveryTime = toNumber(req.body.deliveryTime);
 
     // Title cannot be edited
     if (title && title !== gig.title) {
@@ -184,10 +213,10 @@ exports.updateGig = async (req, res) => {
       return res.status(400).json({ message: 'Category cannot be edited' });
     }
 
-    // Update allowed fields
+    // Update allowed fields (save() re-encrypts the description)
     if (description) gig.description = description;
-    if (price) gig.basePrice = Number(price);
-    if (deliveryTime) gig.deliveryDays = Number(deliveryTime);
+    if (Number.isFinite(price) && price > 0) gig.basePrice = price;
+    if (Number.isFinite(deliveryTime) && deliveryTime > 0) gig.deliveryDays = deliveryTime;
 
     if (req.file) {
       const result = await cloudinary.uploader.upload(req.file.path, {
@@ -208,7 +237,7 @@ exports.updateGig = async (req, res) => {
       gig
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Update gig error');
   }
 };
 
@@ -217,6 +246,8 @@ exports.updateGig = async (req, res) => {
 ================================ */
 exports.deleteGig = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'gig id');
+
     const gig = await Gig.findById(req.params.id);
 
     if (!gig) {
@@ -234,6 +265,6 @@ exports.deleteGig = async (req, res) => {
       message: 'Gig deleted successfully'
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Delete gig error');
   }
 };

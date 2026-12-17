@@ -4,7 +4,14 @@ const nodemailer = require('nodemailer');
 // Create transporter
 let transporter;
 
-if (process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_PASSWORD !== 'paste_your_16_character_app_password_here_no_spaces' && process.env.EMAIL_PASSWORD !== 'your_gmail_app_password_here') {
+const PLACEHOLDER_PASSWORDS = ['paste_your_16_character_app_password_here_no_spaces', 'your_gmail_app_password_here'];
+const isEmailConfigured = () => Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASSWORD &&
+  !PLACEHOLDER_PASSWORDS.includes(process.env.EMAIL_PASSWORD));
+
+if (process.env.NODE_ENV === 'test') {
+  // Tests never send mail or contact Ethereal.
+  transporter = null;
+} else if (process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_PASSWORD !== 'paste_your_16_character_app_password_here_no_spaces' && process.env.EMAIL_PASSWORD !== 'your_gmail_app_password_here') {
   // Use Gmail
   transporter = nodemailer.createTransport({
     service: 'gmail',
@@ -40,7 +47,33 @@ if (process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_PA
 }
 
 // Email templates
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const CODE_PURPOSES = {
+  login: 'sign in to KAAJ KAAM',
+  signup: 'verify your email and finish creating your KAAJ KAAM account',
+  'step-up': 'confirm a sensitive action on KAAJ KAAM'
+};
+
 const emailTemplates = {
+  security_code: (data) => ({
+    subject: `${data.code} is your KAAJ KAAM verification code`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #14201A;">
+        <div style="background: #006A4E; color: #fff; padding: 20px 24px; border-radius: 12px 12px 0 0;">
+          <h1 style="margin: 0; font-size: 20px;">KAAJ KAAM</h1>
+        </div>
+        <div style="background: #F6F7F4; padding: 24px; border-radius: 0 0 12px 12px;">
+          <p>Hi ${escapeHtml(data.name)},</p>
+          <p>Use this code to ${CODE_PURPOSES[data.purpose] || 'continue'}:</p>
+          <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; text-align: center; background: #fff; border: 1px solid #E3E7E1; border-radius: 8px; padding: 16px;">${escapeHtml(data.code)}</p>
+          <p>The code expires in ${escapeHtml(data.minutes)} minutes and can be used once. KAAJ KAAM staff will never ask you for it.</p>
+          <p style="color: #7A8981; font-size: 13px;">If you didn't request this, someone may know your password: change it in Security settings.</p>
+        </div>
+      </div>
+    `
+  }),
+
   order_placed: (data) => ({
     subject: `New Order Received - ${data.gigTitle}`,
     html: `
@@ -349,17 +382,17 @@ const emailTemplates = {
 };
 
 // Send email function
+// Returns true when the message was handed to the mail server.
 const sendEmail = async (to, type, data) => {
   try {
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD) {
-      console.log('Email credentials not configured, skipping email send');
-      return;
+    if (!transporter || !isEmailConfigured()) {
+      return false;
     }
 
     const template = emailTemplates[type];
     if (!template) {
       console.error(`Email template '${type}' not found`);
-      return;
+      return false;
     }
 
     const { subject, html } = template(data);
@@ -372,10 +405,11 @@ const sendEmail = async (to, type, data) => {
     };
 
     await transporter.sendMail(mailOptions);
-    console.log(`✓ Email sent successfully to ${to} - Type: ${type}`);
+    return true;
   } catch (error) {
     console.error('✗ Error sending email:', error.message);
+    return false;
   }
 };
 
-module.exports = { sendEmail };
+module.exports = { sendEmail, isEmailConfigured };

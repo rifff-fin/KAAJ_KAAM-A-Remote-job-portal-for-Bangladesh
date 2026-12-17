@@ -1,19 +1,22 @@
 // backend/controllers/notificationController.js
 const Notification = require('../models/Notification');
+const { toInt, isValidId, invalidId, sendServerError } = require('../utils/queryHelpers');
 
 // ────── Get Notifications ──────
 const getNotifications = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { limit = 20, skip = 0, unreadOnly = false } = req.query;
+    const limit = toInt(req.query.limit, { def: 20, min: 1, max: 100 });
+    const skip = toInt(req.query.skip, { def: 0, min: 0, max: 100000 });
 
     const query = { recipient: userId };
-    if (unreadOnly === 'true') query.isRead = false;
+    if (req.query.unreadOnly === 'true') query.isRead = false;
 
+    // Normal (non-lean) query: title/message come back decrypted.
     const notifications = await Notification.find(query)
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip));
+      .limit(limit)
+      .skip(skip);
 
     const total = await Notification.countDocuments(query);
     const unreadCount = await Notification.countDocuments({
@@ -25,11 +28,10 @@ const getNotifications = async (req, res) => {
       notifications,
       total,
       unreadCount,
-      hasMore: parseInt(skip) + parseInt(limit) < total
+      hasMore: skip + limit < total
     });
   } catch (err) {
-    console.error('Error in getNotifications:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getNotifications');
   }
 };
 
@@ -38,6 +40,7 @@ const markAsRead = async (req, res) => {
   try {
     const { notificationId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(notificationId)) return invalidId(res, 'notification id');
 
     const notification = await Notification.findById(notificationId);
     if (!notification) {
@@ -54,8 +57,7 @@ const markAsRead = async (req, res) => {
 
     res.json(notification);
   } catch (err) {
-    console.error('Error in markAsRead:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in markAsRead');
   }
 };
 
@@ -64,6 +66,7 @@ const markAllAsRead = async (req, res) => {
   try {
     const userId = req.user.id;
 
+    // isRead/readAt are plain fields: atomic update is fine
     await Notification.updateMany(
       { recipient: userId, isRead: false },
       {
@@ -74,8 +77,7 @@ const markAllAsRead = async (req, res) => {
 
     res.json({ message: 'All notifications marked as read' });
   } catch (err) {
-    console.error('Error in markAllAsRead:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in markAllAsRead');
   }
 };
 
@@ -84,6 +86,7 @@ const deleteNotification = async (req, res) => {
   try {
     const { notificationId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(notificationId)) return invalidId(res, 'notification id');
 
     const notification = await Notification.findById(notificationId);
     if (!notification) {
@@ -98,8 +101,7 @@ const deleteNotification = async (req, res) => {
 
     res.json({ message: 'Notification deleted' });
   } catch (err) {
-    console.error('Error in deleteNotification:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in deleteNotification');
   }
 };
 
@@ -115,8 +117,7 @@ const getUnreadCount = async (req, res) => {
 
     res.json({ unreadCount });
   } catch (err) {
-    console.error('Error in getUnreadCount:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getUnreadCount');
   }
 };
 

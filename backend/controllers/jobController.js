@@ -1,15 +1,52 @@
 // backend/controllers/jobController.js
 const Job = require('../models/Job');
 const User = require('../models/User');
+const { searchFilter } = require('../security/blindIndex');
+const {
+  toSafeString, containsRegex, isValidId, invalidId, idOf, toNumber, toInt, sendServerError
+} = require('../utils/queryHelpers');
+
+// Public user fields shown next to a job (never email/phone of other users).
+const POSTER_FIELDS = 'name profile.name profile.avatar';
+const FREELANCER_FIELDS = 'name profile.name profile.avatar profile.skills profile.bio profile.level rating stats';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Array of plain strings (anything else is dropped). */
+const toStringArray = (value) => (Array.isArray(value) ? value : [])
+  .map((v) => toSafeString(v, 100).trim())
+  .filter(Boolean)
+  .slice(0, 50);
+
+/**
+ * JSON for a job as seen by `viewerId`: applicants' messages are private to the
+ * job poster (and each applicant sees only their own).
+ */
+function jobForViewer(job, viewerId) {
+  const obj = typeof job.toJSON === 'function' ? job.toJSON() : job;
+  if (viewerId && idOf(obj.postedBy) === String(viewerId)) return obj;
+  obj.interests = (obj.interests || []).map((i) => (viewerId && idOf(i.freelancer) === String(viewerId)
+    ? i
+    : { _id: i._id, freelancer: i.freelancer, status: i.status, appliedAt: i.appliedAt }));
+  return obj;
+}
 
 // Create a new job (buyer only)
 exports.createJob = async (req, res) => {
   try {
-    const { title, description, budget, deadline, category, skills } = req.body;
+    const title = toSafeString(req.body.title, 200).trim();
+    const description = toSafeString(req.body.description).trim();
+    const category = toSafeString(req.body.category, 100).trim();
+    const budget = toNumber(req.body.budget);
+    const deadline = toSafeString(req.body.deadline, 100);
 
     // Validation
-    if (!title || !description || !budget || !deadline) {
+    if (!title || !description || !req.body.budget || !deadline) {
       return res.status(400).json({ message: 'All fields are required' });
+    }
+
+    if (!Number.isFinite(budget) || budget <= 0) {
+      return res.status(400).json({ message: 'Budget must be a positive number' });
     }
 
     if (req.user.role !== 'buyer') {
@@ -19,14 +56,14 @@ exports.createJob = async (req, res) => {
     const job = await Job.create({
       title,
       description,
-      budget: Number(budget),
+      budget,
       deadline,
       category,
-      skills: Array.isArray(skills) ? skills : [],
+      skills: toStringArray(req.body.skills),
       postedBy: req.user.id
     });
 
-    const populatedJob = await job.populate('postedBy', 'name email');
+    const populatedJob = await job.populate('postedBy', POSTER_FIELDS);
 
     res.status(201).json({
       success: true,
@@ -34,41 +71,46 @@ exports.createJob = async (req, res) => {
       job: populatedJob
     });
   } catch (err) {
-    console.error('Create job error:', err);
-    res.status(500).json({ message: err.message || 'Failed to create job' });
+    return sendServerError(res, err, 'Create job error');
   }
 };
 
 // Get all jobs with filters
 exports.getJobs = async (req, res) => {
   try {
-    const { search, category, status } = req.query;
-    let query = {};
+    const search = toSafeString(req.query.search, 200).trim();
+    const category = toSafeString(req.query.category, 100);
+    const status = toSafeString(req.query.status, 50);
+    const conditions = [];
 
     if (search) {
-      query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
-      ];
+      // title/description are encrypted: whole-word match through blind-index
+      // tokens (no prefix/substring matching on ciphertext). Plain fields keep an
+      // escaped substring match.
+      const rx = containsRegex(search);
+      const alternatives = [searchFilter(search), { category: rx }, { skills: rx }, { tags: rx }].filter(Boolean);
+      conditions.push({ $or: alternatives });
     }
 
     if (category && category !== 'all') {
-      query.category = category;
+      conditions.push({ category });
     }
 
     if (status) {
-      query.status = status;
+      conditions.push({ status });
     }
 
+    const query = conditions.length ? { $and: conditions } : {};
+
     const jobs = await Job.find(query)
-      .populate('postedBy', 'name email profile')
-      .populate('hiredFreelancer', 'name email profile')
+      .populate('postedBy', POSTER_FIELDS)
+      .populate('hiredFreelancer', POSTER_FIELDS)
       .sort({ createdAt: -1 });
 
-    res.json(jobs);
+    const viewerId = req.user?.id;
+    res.json(jobs.map((job) => jobForViewer(job, viewerId)));
   } catch (err) {
-    console.error('Get jobs error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get jobs error');
   }
 };
 
@@ -80,33 +122,33 @@ exports.getMyJobs = async (req, res) => {
     }
 
     const jobs = await Job.find({ postedBy: req.user.id })
-      .populate('hiredFreelancer', 'name email profile')
-      .populate('interests.freelancer', 'name email profile rating stats')
+      .populate('hiredFreelancer', FREELANCER_FIELDS)
+      .populate('interests.freelancer', FREELANCER_FIELDS)
       .sort({ createdAt: -1 });
 
     res.json(jobs);
   } catch (err) {
-    console.error('Get my jobs error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get my jobs error');
   }
 };
 
 // Get single job
 exports.getJob = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'job id');
+
     const job = await Job.findById(req.params.id)
-      .populate('postedBy', 'name email profile')
-      .populate('interests.freelancer', 'name email profile')
-      .populate('hiredFreelancer', 'name email profile');
+      .populate('postedBy', POSTER_FIELDS)
+      .populate('interests.freelancer', FREELANCER_FIELDS)
+      .populate('hiredFreelancer', FREELANCER_FIELDS);
 
     if (!job) {
       return res.status(404).json({ message: 'Job not found' });
     }
 
-    res.json(job);
+    res.json(jobForViewer(job, req.user?.id));
   } catch (err) {
-    console.error('Get job error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get job error');
   }
 };
 
@@ -115,9 +157,11 @@ exports.getJob = async (req, res) => {
 // Client must accept/reject in their dashboard
 exports.showInterest = async (req, res) => {
   try {
-    const { message, proposedBudget, deliveryDays } = req.body;
+    if (!isValidId(req.params.id)) return invalidId(res, 'job id');
 
-    if (!message || !message.trim()) {
+    const message = toSafeString(req.body.message).trim();
+
+    if (!message) {
       return res.status(400).json({ message: 'Proposal message is required' });
     }
 
@@ -131,35 +175,41 @@ exports.showInterest = async (req, res) => {
       return res.status(403).json({ message: 'Only sellers can apply to jobs' });
     }
 
+    if (job.status !== 'open') {
+      return res.status(400).json({ message: 'This job is no longer open' });
+    }
+
     const alreadyApplied = job.interests.some(
-      i => i.freelancer.toString() === req.user.id
+      i => i.freelancer && i.freelancer.toString() === req.user.id
     );
 
     if (alreadyApplied) {
       return res.status(400).json({ message: 'You have already applied to this job' });
     }
 
+    const proposedBudget = toNumber(req.body.proposedBudget);
+    const price = Number.isFinite(proposedBudget) && proposedBudget > 0 ? proposedBudget : job.budget;
+    const deliveryDays = toInt(req.body.deliveryDays, { def: 7, min: 1, max: 365 });
+
     job.interests.push({
       freelancer: req.user.id,
-      message: message.trim(),
+      message,
       status: 'pending'
     });
 
     await job.save();
-    console.log('✓ Interest added to job:', job._id);
 
     // Create a Proposal record for this interest
     const Proposal = require('../models/Proposal');
     const Order = require('../models/Order');
-    
-    const proposal = await Proposal.create({
+
+    await Proposal.create({
       job: job._id,
       seller: req.user.id,
-      coverLetter: message.trim(),
-      proposedPrice: proposedBudget || job.budget,
-      deliveryDays: deliveryDays || 7
+      coverLetter: message,
+      proposedPrice: price,
+      deliveryDays
     });
-    console.log('✓ Proposal created:', proposal._id);
 
     // Create Order with pending status
     const order = await Order.create({
@@ -167,29 +217,22 @@ exports.showInterest = async (req, res) => {
       seller: req.user.id,
       job: job._id,
       title: job.title,
-      description: message.trim(),
-      price: proposedBudget || job.budget,
-      deliveryDays: deliveryDays || 7,
+      description: message,
+      price,
+      deliveryDays,
       status: 'pending'
     });
-    console.log('✓ Order created with status PENDING:', order._id);
-    console.log('  - Buyer:', order.buyer);
-    console.log('  - Seller:', order.seller);
-    console.log('  - Job:', order.job);
-    console.log('  - Status:', order.status);
 
-    const updatedJob = await job.populate('interests.freelancer', 'name email profile');
+    const updatedJob = await job.populate('interests.freelancer', FREELANCER_FIELDS);
 
     res.json({
       success: true,
       message: 'Application submitted successfully',
-      job: updatedJob,
+      job: jobForViewer(updatedJob, req.user.id),
       order
     });
   } catch (err) {
-    console.error('✗ Error in showInterest:', err.message);
-    console.error('Stack:', err.stack);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in showInterest');
   }
 };
 
@@ -198,12 +241,15 @@ exports.showInterest = async (req, res) => {
 // After this, client must pay (same flow as gig payment)
 exports.acceptApplication = async (req, res) => {
   try {
-    const { freelancerId } = req.body;
+    const freelancerId = toSafeString(req.body.freelancerId);
     const { id: jobId } = req.params;
     const userId = req.user.id;
 
-    const job = await Job.findById(jobId).populate('postedBy', 'name email');
-    if (!job || job.postedBy._id.toString() !== userId) {
+    if (!isValidId(jobId)) return invalidId(res, 'job id');
+    if (!isValidId(freelancerId)) return invalidId(res, 'freelancer id');
+
+    const job = await Job.findById(jobId).populate('postedBy', 'name');
+    if (!job || !job.postedBy || job.postedBy._id.toString() !== userId) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
@@ -213,7 +259,7 @@ exports.acceptApplication = async (req, res) => {
 
     // Check if application exists
     const application = job.interests.find(
-      i => i.freelancer.toString() === freelancerId
+      i => i.freelancer && i.freelancer.toString() === freelancerId
     );
 
     if (!application) {
@@ -223,9 +269,8 @@ exports.acceptApplication = async (req, res) => {
     const Proposal = require('../models/Proposal');
     const Order = require('../models/Order');
     const Notification = require('../models/Notification');
-    const User = require('../models/User');
     const { sendEmail } = require('../services/emailService');
-    
+
     // Update proposal if it exists
     const proposal = await Proposal.findOne({ job: jobId, seller: freelancerId });
     if (proposal) {
@@ -234,27 +279,24 @@ exports.acceptApplication = async (req, res) => {
     }
 
     // Mark this application as accepted in the job
-    const interestIndex = job.interests.findIndex(
-      i => i.freelancer.toString() === freelancerId
-    );
-    if (interestIndex !== -1) {
-      job.interests[interestIndex].status = 'accepted';
-      await job.save();
-    }
+    application.status = 'accepted';
+    await job.save();
 
-    // Find and update the pending order to activated (matching gig flow)
-    const order = await Order.findOneAndUpdate(
+    // Find and update the pending order to activated (matching gig flow).
+    // Only plain (non-encrypted) fields change, so an atomic update is fine.
+    let order = await Order.findOneAndUpdate(
       { job: jobId, seller: freelancerId, status: 'pending' },
-      { 
+      {
         status: 'activated',
-        paymentDeadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days to pay
+        activatedAt: new Date(),
+        paymentDeadline: new Date(Date.now() + 7 * DAY_MS) // 7 days to pay
       },
       { new: true }
-    ).populate('seller', 'name email');
+    ).populate('seller', 'name profile.avatar');
 
     if (!order) {
       // Fallback: create order if it doesn't exist
-      const newOrder = await Order.create({
+      order = await Order.create({
         buyer: userId,
         seller: freelancerId,
         job: jobId,
@@ -263,37 +305,8 @@ exports.acceptApplication = async (req, res) => {
         price: proposal?.proposedPrice || job.budget,
         deliveryDays: proposal?.deliveryDays || 7,
         status: 'activated',
-        paymentDeadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-      });
-
-      // Create notification
-      try {
-        await Notification.create({
-          recipient: freelancerId,
-          type: 'proposal_accepted',
-          title: 'Application Accepted!',
-          message: `${job.postedBy.name} accepted your application for "${job.title}". Waiting for payment.`,
-          relatedId: newOrder._id,
-          relatedModel: 'Order'
-        });
-
-        // Send email notification
-        const freelancer = await User.findById(freelancerId).select('name email emailNotifications');
-        if (freelancer && freelancer.emailNotifications) {
-          await sendEmail(freelancer.email, 'order_activated', {
-            freelancerName: freelancer.name,
-            clientName: job.postedBy.name,
-            jobTitle: job.title
-          });
-        }
-      } catch (notifErr) {
-        console.error('Error creating notification:', notifErr);
-      }
-
-      return res.json({
-        success: true,
-        message: 'Application accepted! Waiting for payment to start work.',
-        order: newOrder
+        activatedAt: new Date(),
+        paymentDeadline: new Date(Date.now() + 7 * DAY_MS)
       });
     }
 
@@ -308,10 +321,11 @@ exports.acceptApplication = async (req, res) => {
         relatedModel: 'Order'
       });
 
-      // Send email notification
-      if (order.seller.emailNotifications !== false) {
-        await sendEmail(order.seller.email, 'order_activated', {
-          freelancerName: order.seller.name,
+      // Send email notification (email is read server-side only, never returned)
+      const freelancer = await User.findById(freelancerId).select('name email emailNotifications');
+      if (freelancer && freelancer.emailNotifications !== false) {
+        await sendEmail(freelancer.email, 'order_activated', {
+          freelancerName: freelancer.name,
           clientName: job.postedBy.name,
           jobTitle: job.title
         });
@@ -326,8 +340,7 @@ exports.acceptApplication = async (req, res) => {
       order
     });
   } catch (err) {
-    console.error('Hire freelancer error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Hire freelancer error');
   }
 };
 
@@ -339,30 +352,32 @@ exports.hireFreelancer = async (req, res) => {
 
 exports.rejectApplication = async (req, res) => {
   try {
-    const { freelancerId } = req.body;
+    const freelancerId = toSafeString(req.body.freelancerId);
     const { id: jobId } = req.params;
     const userId = req.user.id;
 
-    const job = await Job.findById(jobId).populate('postedBy', 'name email');
-    if (!job || job.postedBy._id.toString() !== userId) {
+    if (!isValidId(jobId)) return invalidId(res, 'job id');
+    if (!isValidId(freelancerId)) return invalidId(res, 'freelancer id');
+
+    const job = await Job.findById(jobId);
+    if (!job || job.postedBy.toString() !== userId) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
-    // Remove from interests
-    const interestIndex = job.interests.findIndex(
-      i => i.freelancer.toString() === freelancerId
+    // Mark as rejected instead of removing
+    const application = job.interests.find(
+      i => i.freelancer && i.freelancer.toString() === freelancerId
     );
-    
-    if (interestIndex !== -1) {
-      // Mark as rejected instead of removing
-      job.interests[interestIndex].status = 'rejected';
+
+    if (application) {
+      application.status = 'rejected';
       await job.save();
     }
 
     const Proposal = require('../models/Proposal');
     const Order = require('../models/Order');
     const Notification = require('../models/Notification');
-    
+
     // Update proposal if it exists
     const proposal = await Proposal.findOne({ job: jobId, seller: freelancerId });
     if (proposal) {
@@ -370,7 +385,7 @@ exports.rejectApplication = async (req, res) => {
       await proposal.save();
     }
 
-    // Cancel the pending order
+    // Cancel the pending order (status only: plain field, atomic update is fine)
     await Order.findOneAndUpdate(
       { job: jobId, seller: freelancerId, status: 'pending' },
       { status: 'cancelled' },
@@ -396,8 +411,7 @@ exports.rejectApplication = async (req, res) => {
       message: 'Application rejected'
     });
   } catch (err) {
-    console.error('Error rejecting application:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error rejecting application');
   }
 };
 
@@ -406,6 +420,8 @@ exports.unhireFreelancer = async (req, res) => {
   try {
     const { id: jobId } = req.params;
     const userId = req.user.id;
+
+    if (!isValidId(jobId)) return invalidId(res, 'job id');
 
     const job = await Job.findById(jobId);
     if (!job || job.postedBy.toString() !== userId) {
@@ -417,9 +433,9 @@ exports.unhireFreelancer = async (req, res) => {
       return res.status(400).json({ message: 'No freelancer is hired for this job' });
     }
 
-    // Find and cancel the order
+    // Find and cancel the hired freelancer's order
     const Order = require('../models/Order');
-    const order = await Order.findOne({ job: jobId, status: { $ne: 'completed' } });
+    const order = await Order.findOne({ job: jobId, seller: freelancerId, status: { $ne: 'completed' } });
     if (order) {
       order.status = 'cancelled';
       await order.save();
@@ -430,7 +446,7 @@ exports.unhireFreelancer = async (req, res) => {
     job.status = 'open';
     await job.save();
 
-    // Re-open the proposal
+    // Re-open the proposal (status only: plain field, atomic update is fine)
     const Proposal = require('../models/Proposal');
     await Proposal.findOneAndUpdate(
       { job: jobId, seller: freelancerId },
@@ -443,14 +459,15 @@ exports.unhireFreelancer = async (req, res) => {
       job
     });
   } catch (err) {
-    console.error('Unhire freelancer error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Unhire freelancer error');
   }
 };
 
 // Complete a job (buyer only)
 exports.completeJob = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'job id');
+
     const job = await Job.findById(req.params.id);
 
     if (!job) {
@@ -470,14 +487,15 @@ exports.completeJob = async (req, res) => {
       job
     });
   } catch (err) {
-    console.error('Complete job error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Complete job error');
   }
 };
 
 // Update a job (buyer only, with edit restriction)
 exports.updateJob = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'job id');
+
     const job = await Job.findById(req.params.id);
 
     if (!job) {
@@ -490,29 +508,38 @@ exports.updateJob = async (req, res) => {
 
     // Check if user can edit (once per week restriction)
     if (job.lastEditedAt) {
-      const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const oneWeekAgo = new Date(Date.now() - 7 * DAY_MS);
       if (job.lastEditedAt > oneWeekAgo) {
-        const nextEditDate = new Date(job.lastEditedAt.getTime() + 7 * 24 * 60 * 60 * 1000);
-        return res.status(403).json({ 
+        const nextEditDate = new Date(job.lastEditedAt.getTime() + 7 * DAY_MS);
+        return res.status(403).json({
           message: 'You can only edit your job once per week',
           nextEditDate: nextEditDate.toISOString()
         });
       }
     }
 
-    const { title, description, budget, deadline, category, skills } = req.body;
+    // Whitelisted fields only (no owner/status/stats from the client)
+    const title = toSafeString(req.body.title, 200).trim();
+    const description = toSafeString(req.body.description).trim();
+    const category = toSafeString(req.body.category, 100).trim();
+    const deadline = toSafeString(req.body.deadline, 100);
+    const budget = toNumber(req.body.budget);
 
     // Title cannot be edited
     if (title && title !== job.title) {
       return res.status(400).json({ message: 'Title cannot be edited' });
     }
 
-    // Update allowed fields
+    if (req.body.budget !== undefined && req.body.budget !== '' && (!Number.isFinite(budget) || budget <= 0)) {
+      return res.status(400).json({ message: 'Budget must be a positive number' });
+    }
+
+    // Update allowed fields (encrypted ones are re-encrypted by save())
     if (description) job.description = description;
-    if (budget) job.budget = Number(budget);
+    if (Number.isFinite(budget) && budget > 0) job.budget = budget;
     if (deadline) job.deadline = deadline;
     if (category) job.category = category;
-    if (skills) job.skills = Array.isArray(skills) ? skills : [];
+    if (req.body.skills !== undefined) job.skills = toStringArray(req.body.skills);
 
     // Update last edited timestamp
     job.lastEditedAt = new Date();
@@ -524,14 +551,15 @@ exports.updateJob = async (req, res) => {
       job
     });
   } catch (err) {
-    console.error('Update job error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Update job error');
   }
 };
 
 // Delete a job (buyer only)
 exports.deleteJob = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'job id');
+
     const job = await Job.findById(req.params.id);
 
     if (!job) {
@@ -544,8 +572,8 @@ exports.deleteJob = async (req, res) => {
 
     // Don't allow deletion if job has a hired freelancer
     if (job.hiredFreelancer) {
-      return res.status(400).json({ 
-        message: 'Cannot delete a job with a hired freelancer. Please unhire first.' 
+      return res.status(400).json({
+        message: 'Cannot delete a job with a hired freelancer. Please unhire first.'
       });
     }
 
@@ -556,7 +584,6 @@ exports.deleteJob = async (req, res) => {
       message: 'Job deleted successfully'
     });
   } catch (err) {
-    console.error('Delete job error:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Delete job error');
   }
 };

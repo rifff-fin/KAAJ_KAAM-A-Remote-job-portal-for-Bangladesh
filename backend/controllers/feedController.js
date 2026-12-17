@@ -1,16 +1,32 @@
 const Feed = require('../models/Feed');
 const cloudinary = require('../config/cloudinary');
 const fs = require('fs');
+const { toSafeString, toInt, isValidId, invalidId, sendServerError } = require('../utils/queryHelpers');
+
+// Public author fields shown with posts and comments (never other users' email/phone).
+const AUTHOR_FIELDS = 'name profile.avatar';
+const AUTHOR_FIELDS_WITH_BIO = 'name profile.avatar profile.bio';
+
+// Sorting is only allowed on plain (non-encrypted) fields.
+const SORTABLE_FIELDS = new Set(['createdAt', 'updatedAt', 'share']);
+
+const MAX_POST_LENGTH = 10000;
+const MAX_COMMENT_LENGTH = 2000;
+
+/** A post with its author and commenters populated (decrypted by the plugin). */
+const findPopulatedPost = (id) => Feed.findById(id)
+  .populate('createdBy', AUTHOR_FIELDS)
+  .populate('comment.createdBy', AUTHOR_FIELDS);
 
 /* ===============================
    CREATE A NEW FEED POST
 ================================ */
 exports.createPost = async (req, res) => {
   try {
-    const { body } = req.body;
+    const body = toSafeString(req.body.body, MAX_POST_LENGTH).trim();
     const createdBy = req.user.id;
 
-    if (!body || body.trim() === '') {
+    if (!body) {
       return res.status(400).json({ message: 'Post body is required' });
     }
 
@@ -22,7 +38,7 @@ exports.createPost = async (req, res) => {
             folder: 'kaaj-kaam/feed',
             resource_type: 'auto'
           });
-          
+
           let mediaType = 'image';
           if (result.resource_type === 'video') {
             mediaType = 'video';
@@ -34,7 +50,7 @@ exports.createPost = async (req, res) => {
             url: result.secure_url,
             type: mediaType
           });
-          
+
           fs.unlink(file.path, () => {});
         } catch (err) {
           console.error('Media upload failed:', err);
@@ -48,9 +64,7 @@ exports.createPost = async (req, res) => {
       media
     });
 
-    const populatedPost = await Feed.findById(post._id)
-      .populate('createdBy', 'name email profile.avatar')
-      .populate('comment.createdBy', 'name profile.avatar');
+    const populatedPost = await findPopulatedPost(post._id);
 
     res.status(201).json({
       success: true,
@@ -58,7 +72,7 @@ exports.createPost = async (req, res) => {
       post: populatedPost
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Create post error');
   }
 };
 
@@ -67,63 +81,56 @@ exports.createPost = async (req, res) => {
 ================================ */
 exports.getAllPosts = async (req, res) => {
   try {
-    const { page = 1, limit = 10, sortBy = 'createdAt' } = req.query;
+    const page = toInt(req.query.page, { def: 1, min: 1, max: 10000 });
+    const limit = toInt(req.query.limit, { def: 10, min: 1, max: 50 });
+    const requestedSort = toSafeString(req.query.sortBy);
+    const sortBy = SORTABLE_FIELDS.has(requestedSort) ? requestedSort : 'createdAt';
     const skip = (page - 1) * limit;
     const userId = req.user?.id;
+
+    const withPeople = (query) => query
+      .populate('createdBy', AUTHOR_FIELDS_WITH_BIO)
+      .populate('comment.createdBy', AUTHOR_FIELDS)
+      .populate('upvote', 'name')
+      .populate('downvote', 'name');
 
     let posts = [];
 
     // If user is logged in, prioritize posts from followed users
     if (userId) {
-      const user = await require('../models/User').findById(userId);
-      
+      const user = await require('../models/User').findById(userId).select('following');
+
       if (user && user.following.length > 0) {
         // Get posts from followed users
-        const followingPosts = await Feed.find({ createdBy: { $in: user.following } })
-          .sort({ [sortBy]: -1 })
-          .populate('createdBy', 'name email profile.avatar profile.bio')
-          .populate('comment.createdBy', 'name profile.avatar')
-          .populate('upvote', 'name')
-          .populate('downvote', 'name');
+        const followingPosts = await withPeople(Feed.find({ createdBy: { $in: user.following } })
+          .sort({ [sortBy]: -1 }));
 
         // Get remaining posts (not from followed users)
-        const remainingPostsCount = Number(limit) - followingPosts.length;
+        const remainingPostsCount = limit - followingPosts.length;
         let otherPosts = [];
-        
+
         if (remainingPostsCount > 0) {
-          otherPosts = await Feed.find({ 
-            createdBy: { $nin: [...user.following, userId] } 
+          otherPosts = await withPeople(Feed.find({
+            createdBy: { $nin: [...user.following, userId] }
           })
             .sort({ [sortBy]: -1 })
-            .limit(remainingPostsCount)
-            .populate('createdBy', 'name email profile.avatar profile.bio')
-            .populate('comment.createdBy', 'name profile.avatar')
-            .populate('upvote', 'name')
-            .populate('downvote', 'name');
+            .limit(remainingPostsCount));
         }
 
-        posts = [...followingPosts, ...otherPosts].slice(skip, skip + Number(limit));
+        posts = [...followingPosts, ...otherPosts].slice(skip, skip + limit);
       } else {
         // User not following anyone, show all posts
-        posts = await Feed.find()
+        posts = await withPeople(Feed.find()
           .sort({ [sortBy]: -1 })
           .skip(skip)
-          .limit(Number(limit))
-          .populate('createdBy', 'name email profile.avatar profile.bio')
-          .populate('comment.createdBy', 'name profile.avatar')
-          .populate('upvote', 'name')
-          .populate('downvote', 'name');
+          .limit(limit));
       }
     } else {
       // User not logged in, show all posts
-      posts = await Feed.find()
+      posts = await withPeople(Feed.find()
         .sort({ [sortBy]: -1 })
         .skip(skip)
-        .limit(Number(limit))
-        .populate('createdBy', 'name email profile.avatar profile.bio')
-        .populate('comment.createdBy', 'name profile.avatar')
-        .populate('upvote', 'name')
-        .populate('downvote', 'name');
+        .limit(limit));
     }
 
     const total = await Feed.countDocuments();
@@ -133,12 +140,12 @@ exports.getAllPosts = async (req, res) => {
       posts,
       pagination: {
         total,
-        page: Number(page),
+        page,
         pages: Math.ceil(total / limit)
       }
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get posts error');
   }
 };
 
@@ -147,9 +154,11 @@ exports.getAllPosts = async (req, res) => {
 ================================ */
 exports.getPost = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+
     const post = await Feed.findById(req.params.id)
-      .populate('createdBy', 'name email profile.avatar profile.bio')
-      .populate('comment.createdBy', 'name profile.avatar')
+      .populate('createdBy', AUTHOR_FIELDS_WITH_BIO)
+      .populate('comment.createdBy', AUTHOR_FIELDS)
       .populate('upvote', 'name')
       .populate('downvote', 'name');
 
@@ -162,7 +171,7 @@ exports.getPost = async (req, res) => {
       post
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get post error');
   }
 };
 
@@ -172,15 +181,18 @@ exports.getPost = async (req, res) => {
 exports.getUserPosts = async (req, res) => {
   try {
     const userId = req.params.userId || req.user.id;
-    const { page = 1, limit = 10 } = req.query;
+    if (!isValidId(userId)) return invalidId(res, 'user id');
+
+    const page = toInt(req.query.page, { def: 1, min: 1, max: 10000 });
+    const limit = toInt(req.query.limit, { def: 10, min: 1, max: 50 });
     const skip = (page - 1) * limit;
 
     const posts = await Feed.find({ createdBy: userId })
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(Number(limit))
-      .populate('createdBy', 'name email profile.avatar')
-      .populate('comment.createdBy', 'name profile.avatar');
+      .limit(limit)
+      .populate('createdBy', AUTHOR_FIELDS)
+      .populate('comment.createdBy', AUTHOR_FIELDS);
 
     const total = await Feed.countDocuments({ createdBy: userId });
 
@@ -189,12 +201,12 @@ exports.getUserPosts = async (req, res) => {
       posts,
       pagination: {
         total,
-        page: Number(page),
+        page,
         pages: Math.ceil(total / limit)
       }
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Get user posts error');
   }
 };
 
@@ -203,7 +215,9 @@ exports.getUserPosts = async (req, res) => {
 ================================ */
 exports.updatePost = async (req, res) => {
   try {
-    const { body } = req.body;
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+
+    const body = toSafeString(req.body.body, MAX_POST_LENGTH).trim();
     const post = await Feed.findById(req.params.id);
 
     if (!post) {
@@ -214,13 +228,12 @@ exports.updatePost = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to update this post' });
     }
 
+    // Only the body is editable; save() re-encrypts it and refreshes search tokens.
     if (body) post.body = body;
 
     await post.save();
 
-    const updatedPost = await Feed.findById(post._id)
-      .populate('createdBy', 'name email profile.avatar')
-      .populate('comment.createdBy', 'name profile.avatar');
+    const updatedPost = await findPopulatedPost(post._id);
 
     res.status(200).json({
       success: true,
@@ -228,7 +241,7 @@ exports.updatePost = async (req, res) => {
       post: updatedPost
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Update post error');
   }
 };
 
@@ -237,6 +250,8 @@ exports.updatePost = async (req, res) => {
 ================================ */
 exports.deletePost = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+
     const post = await Feed.findById(req.params.id);
 
     if (!post) {
@@ -254,7 +269,7 @@ exports.deletePost = async (req, res) => {
       message: 'Post deleted successfully'
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Delete post error');
   }
 };
 
@@ -263,6 +278,8 @@ exports.deletePost = async (req, res) => {
 ================================ */
 exports.upvotePost = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+
     const post = await Feed.findById(req.params.id);
     const userId = req.user.id;
 
@@ -288,9 +305,7 @@ exports.upvotePost = async (req, res) => {
 
     await post.save();
 
-    const updatedPost = await Feed.findById(post._id)
-      .populate('createdBy', 'name email profile.avatar')
-      .populate('comment.createdBy', 'name profile.avatar');
+    const updatedPost = await findPopulatedPost(post._id);
 
     res.status(200).json({
       success: true,
@@ -298,7 +313,7 @@ exports.upvotePost = async (req, res) => {
       post: updatedPost
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Upvote error');
   }
 };
 
@@ -307,6 +322,8 @@ exports.upvotePost = async (req, res) => {
 ================================ */
 exports.downvotePost = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+
     const post = await Feed.findById(req.params.id);
     const userId = req.user.id;
 
@@ -332,9 +349,7 @@ exports.downvotePost = async (req, res) => {
 
     await post.save();
 
-    const updatedPost = await Feed.findById(post._id)
-      .populate('createdBy', 'name email profile.avatar')
-      .populate('comment.createdBy', 'name profile.avatar');
+    const updatedPost = await findPopulatedPost(post._id);
 
     res.status(200).json({
       success: true,
@@ -342,7 +357,7 @@ exports.downvotePost = async (req, res) => {
       post: updatedPost
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Downvote error');
   }
 };
 
@@ -351,27 +366,28 @@ exports.downvotePost = async (req, res) => {
 ================================ */
 exports.addComment = async (req, res) => {
   try {
-    const { body } = req.body;
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+
+    const body = toSafeString(req.body.body, MAX_COMMENT_LENGTH).trim();
     const post = await Feed.findById(req.params.id);
 
     if (!post) {
       return res.status(404).json({ message: 'Post not found' });
     }
 
-    if (!body || body.trim() === '') {
+    if (!body) {
       return res.status(400).json({ message: 'Comment body is required' });
     }
 
+    // push + save (not $push) so the comment body is encrypted
     post.comment.push({
       createdBy: req.user.id,
-      body: body.trim()
+      body
     });
 
     await post.save();
 
-    const updatedPost = await Feed.findById(post._id)
-      .populate('createdBy', 'name email profile.avatar')
-      .populate('comment.createdBy', 'name profile.avatar');
+    const updatedPost = await findPopulatedPost(post._id);
 
     res.status(200).json({
       success: true,
@@ -379,7 +395,52 @@ exports.addComment = async (req, res) => {
       post: updatedPost
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Add comment error');
+  }
+};
+
+/* ===============================
+   EDIT A COMMENT (comment author only)
+   Route (to be wired): PUT /api/feed/:id/comment/:commentId
+================================ */
+exports.updateComment = async (req, res) => {
+  try {
+    const { id, commentId } = req.params;
+    if (!isValidId(id)) return invalidId(res, 'post id');
+    if (!isValidId(commentId)) return invalidId(res, 'comment id');
+
+    const body = toSafeString(req.body.body, MAX_COMMENT_LENGTH).trim();
+    if (!body) {
+      return res.status(400).json({ message: 'Comment body is required' });
+    }
+
+    const post = await Feed.findById(id);
+    if (!post) {
+      return res.status(404).json({ message: 'Post not found' });
+    }
+
+    const comment = post.comment.id(commentId);
+    if (!comment) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+
+    if (comment.createdBy.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Not authorized to edit this comment' });
+    }
+
+    // Change in memory + save (not 'comment.$.body') so it is re-encrypted.
+    comment.body = body;
+    await post.save();
+
+    const updatedPost = await findPopulatedPost(post._id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Comment updated successfully',
+      post: updatedPost
+    });
+  } catch (err) {
+    return sendServerError(res, err, 'Update comment error');
   }
 };
 
@@ -389,6 +450,9 @@ exports.addComment = async (req, res) => {
 exports.deleteComment = async (req, res) => {
   try {
     const { commentId } = req.params;
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+    if (!isValidId(commentId)) return invalidId(res, 'comment id');
+
     const post = await Feed.findById(req.params.id);
 
     if (!post) {
@@ -407,9 +471,7 @@ exports.deleteComment = async (req, res) => {
     post.comment.pull(commentId);
     await post.save();
 
-    const updatedPost = await Feed.findById(post._id)
-      .populate('createdBy', 'name email profile.avatar')
-      .populate('comment.createdBy', 'name profile.avatar');
+    const updatedPost = await findPopulatedPost(post._id);
 
     res.status(200).json({
       success: true,
@@ -417,7 +479,7 @@ exports.deleteComment = async (req, res) => {
       post: updatedPost
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Delete comment error');
   }
 };
 
@@ -426,14 +488,18 @@ exports.deleteComment = async (req, res) => {
 ================================ */
 exports.sharePost = async (req, res) => {
   try {
-    const post = await Feed.findById(req.params.id);
+    if (!isValidId(req.params.id)) return invalidId(res, 'post id');
+
+    // Plain counter: an atomic $inc avoids lost updates and touches no encrypted field.
+    const post = await Feed.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { share: 1 } },
+      { new: true }
+    ).select('share');
 
     if (!post) {
       return res.status(404).json({ message: 'Post not found' });
     }
-
-    post.share += 1;
-    await post.save();
 
     res.status(200).json({
       success: true,
@@ -441,6 +507,6 @@ exports.sharePost = async (req, res) => {
       shareCount: post.share
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Share post error');
   }
 };

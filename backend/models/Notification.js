@@ -1,5 +1,6 @@
 // backend/models/Notification.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const notificationSchema = new mongoose.Schema({
   recipient: {
@@ -56,5 +57,14 @@ const notificationSchema = new mongoose.Schema({
 
 // Index for faster queries
 notificationSchema.index({ recipient: 1, isRead: 1, createdAt: -1 });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+notificationSchema.plugin(encryptedFields, {
+  collection: 'notifications',
+  fields: {
+    title: 'rsa',
+    message: 'rsa'
+  }
+});
 
 module.exports = mongoose.model('Notification', notificationSchema);
