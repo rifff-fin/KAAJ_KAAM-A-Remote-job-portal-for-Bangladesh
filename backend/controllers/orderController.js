@@ -1,4 +1,6 @@
 // backend/controllers/orderController.js
+const fs = require('fs');
+const cloudinary = require('../config/cloudinary');
 const Order = require('../models/Order');
 const Conversation = require('../models/Conversation');
 const Gig = require('../models/Gig');
@@ -29,6 +31,32 @@ async function notify(data) {
   } catch (err) {
     console.error('Error creating notification:', err);
     return null;
+  }
+}
+
+/**
+ * Keep a job in step with the hired freelancer's order. Orders of applicants who
+ * were not hired never change the job. (Plain fields: atomic update is fine.)
+ */
+const updateHiredJob = (order, fields) => Job.updateOne(
+  { _id: idOf(order.job), hiredFreelancer: idOf(order.seller) },
+  { $set: fields }
+);
+
+/** Uploads delivery files and returns their URLs (the temporary local copies are always removed). */
+async function uploadDeliveryFiles(files) {
+  try {
+    return await Promise.all(files.map(async (file) => {
+      const result = await cloudinary.uploader.upload(file.path, {
+        folder: 'kaaj-kaam/deliveries',
+        resource_type: file.mimetype.startsWith('image/') ? 'image' : 'raw',
+        use_filename: true,
+        filename_override: file.originalname
+      });
+      return result.secure_url;
+    }));
+  } finally {
+    files.forEach((file) => fs.unlink(file.path, () => {}));
   }
 }
 
@@ -321,15 +349,11 @@ const updateOrderStatus = async (req, res) => {
 
     await order.save();
 
-    // If order is being cancelled and is related to a job, unhire the freelancer
-    // (plain fields: atomic update is fine)
-    if (status === 'cancelled' && order.job) {
-      await Job.findByIdAndUpdate(order.job._id, {
-        $set: {
-          hiredFreelancer: null,
-          status: 'open'
-        }
-      });
+    // Cancelling the hired freelancer's order re-opens the job; completing it closes the job
+    if (order.job) {
+      await updateHiredJob(order, status === 'cancelled'
+        ? { hiredFreelancer: null, status: 'open' }
+        : { status: 'completed' });
     }
 
     // Update user stats when order is completed
@@ -407,14 +431,9 @@ const cancelOrder = async (req, res) => {
     order.status = 'cancelled';
     await order.save();
 
-    // If this order is related to a job, unhire the freelancer (plain fields)
+    // If this was the hired freelancer's order, re-open the job
     if (order.job) {
-      await Job.findByIdAndUpdate(order.job._id, {
-        $set: {
-          hiredFreelancer: null,
-          status: 'open'
-        }
-      });
+      await updateHiredJob(order, { hiredFreelancer: null, status: 'open' });
     }
 
     // Update cancelled stats
@@ -735,10 +754,15 @@ const deliverOrder = async (req, res) => {
       return res.status(400).json({ message: 'Payment must be completed before delivery' });
     }
 
-    // Handle file uploads
-    const files = [];
+    // Upload files first: an order is never marked delivered with files the buyer can't open
+    let files = [];
     if (req.files && req.files.length > 0) {
-      files.push(...req.files.map(file => file.path));
+      try {
+        files = await uploadDeliveryFiles(req.files);
+      } catch (uploadErr) {
+        console.error('Delivery file upload failed:', uploadErr);
+        return res.status(502).json({ message: 'File upload failed, so the order was not delivered. Please try again or share a link instead.' });
+      }
     }
 
     // Update order with delivery information (save() encrypts description/notes)

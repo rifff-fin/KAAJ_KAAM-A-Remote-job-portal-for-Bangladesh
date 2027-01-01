@@ -286,10 +286,10 @@ export default function Jobs() {
                     <Button
                       fullWidth
                       onClick={() => handleApply(job)}
-                      disabled={selectedJob?._id === job._id}
-                      rightIcon={selectedJob?._id === job._id ? null : <ArrowRight size={16} />}
+                      disabled={job.status !== 'open' || selectedJob?._id === job._id}
+                      rightIcon={job.status !== 'open' || selectedJob?._id === job._id ? null : <ArrowRight size={16} />}
                     >
-                      {selectedJob?._id === job._id ? 'Opening form...' : 'Apply Now'}
+                      {job.status !== 'open' ? 'No longer open' : selectedJob?._id === job._id ? 'Opening form...' : 'Apply Now'}
                     </Button>
                   ) : (
                     <p className="flex items-center gap-1.5 rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-muted">

@@ -3,6 +3,11 @@ import { Calendar, Wallet, Package, CheckCircle, Clock, FileText, Link as LinkIc
 import { formatDistanceToNow } from 'date-fns';
 import { Badge, Button, Modal } from './ui';
 
+const fileName = (file) => {
+  const name = file.split(/[\\/]/).pop();
+  try { return decodeURIComponent(name); } catch { return name; }
+};
+
 function OrderDetailsModal({ order, onClose }) {
   const formatDate = (date) => {
     if (!date) return 'N/A';
@@ -180,7 +185,18 @@ function OrderDetailsModal({ order, onClose }) {
                     {order.delivery.files.map((file, index) => (
                       <li key={index} className="flex items-center gap-2 px-3 py-2 text-sm text-ink-muted">
                         <Paperclip className="h-4 w-4 shrink-0 text-ink-subtle" />
-                        <span className="truncate">{file.split('/').pop()}</span>
+                        {/^https?:\/\//.test(file) ? (
+                          <a
+                            href={file}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="truncate font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                          >
+                            {fileName(file)}
+                          </a>
+                        ) : (
+                          <span className="truncate">{fileName(file)}</span>
+                        )}
                       </li>
                     ))}
                   </ul>

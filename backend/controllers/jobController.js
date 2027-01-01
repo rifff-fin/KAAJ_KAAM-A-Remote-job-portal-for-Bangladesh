@@ -278,8 +278,10 @@ exports.acceptApplication = async (req, res) => {
       await proposal.save();
     }
 
-    // Mark this application as accepted in the job
+    // Mark this application as accepted and take the job off the open list
     application.status = 'accepted';
+    job.hiredFreelancer = freelancerId;
+    job.status = 'in-progress';
     await job.save();
 
     // Find and update the pending order to activated (matching gig flow).

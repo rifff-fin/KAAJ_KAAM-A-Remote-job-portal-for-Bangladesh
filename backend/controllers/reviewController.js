@@ -1,6 +1,7 @@
 // backend/controllers/reviewController.js
 const Review = require('../models/Review');
 const Order = require('../models/Order');
+const Job = require('../models/Job');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { sendEmail } = require('../services/emailService');
@@ -160,6 +161,14 @@ const createReview = async (req, res) => {
           'stats.totalEarnings': sellerAmount
         }
       });
+
+      // The hired freelancer's order is finished, so the job is too
+      if (completed.job) {
+        await Job.updateOne(
+          { _id: completed.job, hiredFreelancer: completed.seller },
+          { $set: { status: 'completed' } }
+        );
+      }
     }
 
     // Create notification (never fails the review itself)

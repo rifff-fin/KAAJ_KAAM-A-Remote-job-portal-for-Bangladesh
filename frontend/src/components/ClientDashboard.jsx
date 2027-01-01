@@ -266,7 +266,10 @@ export default function ClientDashboard() {
                   <div className="p-5">
                     {job.interests?.filter(i => !i.status || i.status === 'pending')?.length === 0 ? (
                       <p className="flex items-center justify-center gap-2 py-6 text-sm text-ink-subtle">
-                        <Users className="h-4 w-4" /> No applicants yet
+                        <Users className="h-4 w-4" />
+                        {job.hiredFreelancer
+                          ? `Hired: ${job.hiredFreelancer.profile?.name || job.hiredFreelancer.name || 'Freelancer'}`
+                          : job.interests?.length ? 'No pending applicants' : 'No applicants yet'}
                       </p>
                     ) : (
                       <div>
@@ -320,7 +323,8 @@ export default function ClientDashboard() {
                                 <Button
                                   size="sm"
                                   onClick={() => hire(job._id, interest.freelancer._id)}
-                                  title="Hire this freelancer and proceed to payment"
+                                  disabled={job.status !== 'open'}
+                                  title={job.status === 'open' ? 'Hire this freelancer and proceed to payment' : 'This job already has a hired freelancer'}
                                   leftIcon={<UserCheck className="h-4 w-4" />}
                                 >
                                   Hire

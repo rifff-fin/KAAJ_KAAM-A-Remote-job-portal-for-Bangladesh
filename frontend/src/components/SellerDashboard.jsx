@@ -338,8 +338,8 @@ export default function SellerDashboard() {
                   <span className="font-display text-lg font-bold text-brand-700 tabular-nums">
                     {formatCurrency(job.budget)}
                   </span>
-                  <Button size="sm" onClick={() => handleApplyJob(job)}>
-                    Apply Now
+                  <Button size="sm" onClick={() => handleApplyJob(job)} disabled={job.status !== 'open'}>
+                    {job.status === 'open' ? 'Apply Now' : 'Closed'}
                   </Button>
                 </div>
               </article>
