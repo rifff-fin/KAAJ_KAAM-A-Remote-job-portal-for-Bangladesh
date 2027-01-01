@@ -10,12 +10,14 @@ const { audit } = require('../security/audit');
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+const idleMinutes = sessions.IDLE_MS / 60000;
+
 const STATUS_MESSAGES = {
   none: 'Please sign in to continue',
   unknown: 'Your session has ended. Please sign in again',
   revoked: 'Your session has ended. Please sign in again',
   expired: 'Your session has expired. Please sign in again',
-  idle: 'You were signed out after 30 minutes of inactivity',
+  idle: `You were signed out after ${idleMinutes} minute${idleMinutes === 1 ? '' : 's'} of inactivity`,
   hijack: 'For your security this session was ended. Please sign in again'
 };
 
@@ -36,7 +38,11 @@ async function authenticate(req, res) {
     return {
       ok: false,
       status: 401,
-      body: { code: resolved.status === 'none' ? 'UNAUTHENTICATED' : 'SESSION_EXPIRED', message: STATUS_MESSAGES[resolved.status] }
+      body: {
+        code: resolved.status === 'none' ? 'UNAUTHENTICATED' : 'SESSION_EXPIRED',
+        message: STATUS_MESSAGES[resolved.status],
+        ...(['idle', 'expired'].includes(resolved.status) ? { reason: resolved.status } : {})
+      }
     };
   }
 
@@ -60,7 +66,7 @@ async function authenticate(req, res) {
   req.authSession = resolved.session;
   req.authToken = resolved.token;
   req.authKey = resolved.key;
-  sessions.touch(resolved.session);
+  if (!sessions.isBackground(req)) sessions.touch(resolved.session);
   return { ok: true };
 }
 

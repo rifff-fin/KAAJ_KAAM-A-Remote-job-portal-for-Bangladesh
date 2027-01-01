@@ -9,6 +9,8 @@ import { useAuth } from '../../context/AuthContext';
 import { Badge, Button, Card, cn } from '../../components/ui';
 import PublicKeyTable from '../common/PublicKeys';
 import { CipherLegend, CipherText } from '../common/KeyBits';
+import { fmtTimeLimits } from '../common/format';
+import { getSessionTimeout } from '../../utils/auth';
 
 const SECTIONS = [
   { id: 'what', label: 'What is encrypted' },
@@ -429,7 +431,7 @@ export default function HowWeProtect() {
               Every change (POST, PUT, PATCH, DELETE) must also carry an <span className="font-mono text-xs">X-CSRF-Token</span> header, an HMAC of the session kept only in memory.
             </FeatureCard>
             <FeatureCard icon={<Timer size={18} aria-hidden="true" />} title="Timeouts">
-              A session ends after 30 minutes idle or 12 hours at most.
+              A session ends after {fmtTimeLimits(getSessionTimeout())}.
             </FeatureCard>
             <FeatureCard icon={<Database size={18} aria-hidden="true" />} title="Only a hash is stored">
               The database keeps HMAC(sessionKey, token), so a leaked sessions table can&apos;t be replayed.

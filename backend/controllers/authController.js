@@ -303,7 +303,7 @@ const verifyTwoFactor = async (req, res) => {
       actor: user._id, actorRole: user.role, targetType: 'session', targetId: session._id,
       details: { method: result.via }
     });
-    return res.json({ user: publicUser(user), csrfToken });
+    return res.json({ user: publicUser(user), csrfToken, sessionTimeout: sessions.timeoutInfo(session) });
   } catch (err) {
     return serverError(res, '2FA verify error', err);
   }
@@ -347,7 +347,11 @@ const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(401).json({ code: 'SESSION_EXPIRED', message: 'Please sign in again' });
-    return res.json({ user: publicUser(user), csrfToken: sessions.csrfFor(req.authKey, req.authToken) });
+    return res.json({
+      user: publicUser(user),
+      csrfToken: sessions.csrfFor(req.authKey, req.authToken),
+      sessionTimeout: sessions.timeoutInfo(req.authSession)
+    });
   } catch (err) {
     return serverError(res, 'Get me error', err);
   }
@@ -381,7 +385,10 @@ const logoutAll = async (req, res) => {
 
 const listSessions = async (req, res) => {
   try {
-    return res.json({ sessions: await sessions.listSessions(req.user.id, req.user.sessionId) });
+    return res.json({
+      sessions: await sessions.listSessions(req.user.id, req.user.sessionId),
+      sessionTimeout: sessions.timeoutInfo(req.authSession)
+    });
   } catch (err) {
     return serverError(res, 'List sessions error', err);
   }
@@ -401,6 +408,9 @@ const revokeSession = async (req, res) => {
     return serverError(res, 'Revoke session error', err);
   }
 };
+
+/** How long the session has left. Cheap enough to call often: nothing is decrypted. */
+const sessionStatus = (req, res) => res.json({ sessionTimeout: sessions.timeoutInfo(req.authSession) });
 
 const socketTicket = (req, res) => res.json(sessions.issueSocketTicket(req.authSession));
 
@@ -601,7 +611,7 @@ const updateProfile = async (req, res) => {
 
 module.exports = {
   signup, login, verifyTwoFactor, resendCode,
-  getMe, logout, logoutAll, listSessions, revokeSession, socketTicket,
+  getMe, logout, logoutAll, listSessions, revokeSession, sessionStatus, socketTicket,
   changePassword,
   twoFactorStatus, totpSetup, totpEnable, totpDisable, regenerateBackupCodes,
   stepUpStart, stepUp,

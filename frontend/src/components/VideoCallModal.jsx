@@ -4,6 +4,7 @@ import { X, Mic, MicOff, Video, VideoOff, PhoneOff, Monitor, MonitorOff } from '
 import { socket } from '../socket';
 import API from '../api';
 import Toast from './Toast';
+import { markActivity } from '../utils/activity';
 import { getUser } from '../utils/auth';
 
 export default function VideoCallModal({ 
@@ -359,6 +360,7 @@ export default function VideoCallModal({
     }
     callStartTimeRef.current = Date.now();
     durationIntervalRef.current = setInterval(() => {
+      markActivity(); // being in a call is not being idle
       setCallDuration(Math.floor((Date.now() - callStartTimeRef.current) / 1000));
     }, 1000);
   };

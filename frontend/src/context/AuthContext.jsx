@@ -48,7 +48,7 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await API.get('/auth/me', { skipAuthRedirect: true });
       if (data?.user) {
-        setAuthData(data.user, data.csrfToken);
+        setAuthData(data.user, data.csrfToken, data.sessionTimeout);
         return getUser();
       }
       clearAuthData();
@@ -66,8 +66,8 @@ export function AuthProvider({ children }) {
     refresh().finally(() => setReady(true));
   }, [refresh]);
 
-  const completeLogin = useCallback((nextUser, csrfToken) => {
-    setAuthData(nextUser, csrfToken);
+  const completeLogin = useCallback((nextUser, csrfToken, sessionTimeout) => {
+    setAuthData(nextUser, csrfToken, sessionTimeout);
   }, []);
 
   const logout = useCallback(() => endSession(), []);

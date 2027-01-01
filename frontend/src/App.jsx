@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { GuestOnly, RequireAuth, RequireRole } from './components/auth/guards';
 import { LoadingState } from './components/ui';
 import Navbar from './components/Navbar';
+import SessionTimeout from './components/auth/SessionTimeout';
 import Login from './components/Login';
 import Signup from './components/Signup';
 import Home from './components/Home';
@@ -43,6 +44,7 @@ function AppShell() {
   const { user } = useAuth();
   return (
     <div className="min-h-screen w-full overflow-x-hidden">
+      <SessionTimeout />
       <Navbar />
       <MessageManager key={user?.id || 'guest'} />
       <Suspense fallback={<LoadingState label="Loading page…" className="min-h-[60vh]" />}>

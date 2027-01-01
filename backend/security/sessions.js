@@ -7,7 +7,9 @@
  *    SameSite=Strict (not sent on cross-site requests) and Path=/. In production
  *    the name has the __Host- prefix, so no subdomain can set or overwrite it.
  *  - Database: only HMAC(sessionKey, token). A stolen database can't be replayed.
- *  - Lifetime: 30 minutes idle, 12 hours absolute. A fresh token at every login
+ *  - Lifetime: 30 minutes idle, 12 hours absolute (SESSION_IDLE_MINUTES and
+ *    SESSION_MAX_MINUTES in .env change them). Requests the page makes on its own
+ *    (X-Background: 1) don't count as activity. A fresh token at every login
  *    (no session fixation). Logout, logout-everywhere, password change,
  *    suspension and session-key rotation all revoke server-side.
  *  - CSRF: every state-changing request must carry X-CSRF-Token =
@@ -21,15 +23,22 @@ const Session = require('../models/Session');
 const kms = require('../kms/keyManager');
 const { hmacSha256, sha256, timingSafeEqual, random, encoding: { base64UrlEncode } } = require('../crypto');
 
-const IDLE_MS = 30 * 60 * 1000;
-const ABSOLUTE_MS = 12 * 60 * 60 * 1000;
-const TOUCH_EVERY_MS = 60 * 1000;
+/** Minutes from .env, or the default when the value is missing, invalid or above the default. */
+function minutesFromEnv(name, defaultMinutes) {
+  const minutes = Number(process.env[name]);
+  const ok = Number.isFinite(minutes) && minutes >= 0.25 && minutes <= defaultMinutes;
+  return (ok ? minutes : defaultMinutes) * 60 * 1000;
+}
+
+const IDLE_MS = minutesFromEnv('SESSION_IDLE_MINUTES', 30);
+const ABSOLUTE_MS = minutesFromEnv('SESSION_MAX_MINUTES', 12 * 60);
+const TOUCH_EVERY_MS = Math.min(60 * 1000, IDLE_MS / 12);
 const STEP_UP_MS = 10 * 60 * 1000;
 const TICKET_TTL_MS = 60 * 1000;
 
 // Fields needed on every request. ip/userAgent (encrypted) are left out so the
 // hot path never pays for decryption.
-const HOT_FIELDS = 'tokenHash kid user role mfaMethod uaHash createdAt lastSeenAt expiresAt stepUpUntil revokedAt';
+const HOT_FIELDS = 'tokenHash kid user role mfaMethod uaHash createdAt lastSeenAt expiresAt stepUpUntil revokedAt revokedReason';
 
 const isSecureCookie = () => process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true';
 const cookieName = () => (isSecureCookie() ? '__Host-kk_sid' : 'kk_sid');
@@ -106,7 +115,7 @@ async function resolveSession(req) {
     const session = await Session.findOne({ tokenHash: hashToken(key, token) }).select(HOT_FIELDS);
     if (!session || session.kid !== kid) continue;
     const now = Date.now();
-    if (session.revokedAt) return { status: 'revoked', session };
+    if (session.revokedAt) return { status: session.revokedReason === 'idle-timeout' ? 'idle' : 'revoked', session };
     if (session.expiresAt.getTime() <= now) return { status: 'expired', session };
     if (now - session.lastSeenAt.getTime() > IDLE_MS) {
       await revokeSession(session._id, 'idle-timeout');
@@ -126,11 +135,22 @@ function csrfValid(resolved, headerValue) {
   return timingSafeEqual(headerValue, csrfFor(resolved.key, resolved.token));
 }
 
-/** Slides the idle window (at most one write per minute per session). */
+/** Slides the idle window (at most one write per TOUCH_EVERY_MS per session). */
 function touch(session) {
   const now = Date.now();
   if (now - session.lastSeenAt.getTime() < TOUCH_EVERY_MS) return;
-  Session.updateOne({ _id: session._id }, { $set: { lastSeenAt: new Date(now) } }).catch(() => {});
+  session.lastSeenAt = new Date(now);
+  Session.updateOne({ _id: session._id }, { $set: { lastSeenAt: session.lastSeenAt } }).catch(() => {});
+}
+
+/** True when the page sent this request by itself (polling, live updates), not because of the user. */
+const isBackground = (req) => req.get('x-background') === '1';
+
+/** The limits, and how long this session has left if nothing more happens. */
+function timeoutInfo(session) {
+  const now = Date.now();
+  const left = Math.min(session.lastSeenAt.getTime() + IDLE_MS, session.expiresAt.getTime()) - now;
+  return { idleMs: IDLE_MS, maxMs: ABSOLUTE_MS, remainingMs: Math.max(0, left) };
 }
 
 function disconnectSockets(sessionIds) {
@@ -210,7 +230,7 @@ module.exports = {
   IDLE_MS, ABSOLUTE_MS, STEP_UP_MS,
   cookieName, clientIp, userAgentOf, readCookie,
   setSessionCookie, clearSessionCookie,
-  createSession, resolveSession, csrfValid, csrfFor, touch,
+  createSession, resolveSession, csrfValid, csrfFor, touch, isBackground, timeoutInfo,
   revokeSession, revokeAllForUser, listSessions, markSteppedUp,
   issueSocketTicket, redeemSocketTicket
 };

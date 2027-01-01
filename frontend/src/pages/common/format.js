@@ -22,3 +22,13 @@ export const fmtRelative = (value) => {
 };
 
 export const fmtNumber = (value) => (typeof value === 'number' ? value.toLocaleString('en-US') : value ?? '—');
+
+const duration = (ms) => {
+  const minutes = ms / 60000;
+  const [n, unit] = minutes >= 120 && minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute'];
+  return `${Number(n.toFixed(2))} ${unit}${n === 1 ? '' : 's'}`;
+};
+
+/** "30 minutes idle or 12 hours at most", from the limits the server reported. */
+export const fmtTimeLimits = (timeout) =>
+  `${duration(timeout?.idleMs ?? 30 * 60000)} idle or ${duration(timeout?.maxMs ?? 12 * 3600000)} at most`;

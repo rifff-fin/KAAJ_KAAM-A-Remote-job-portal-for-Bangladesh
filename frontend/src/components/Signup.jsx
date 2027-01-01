@@ -161,7 +161,7 @@ export default function Signup() {
   };
 
   const finish = (data) => {
-    completeLogin(data.user, data.csrfToken);
+    completeLogin(data.user, data.csrfToken, data.sessionTimeout);
     navigate(roleHome(data.user), { replace: true });
   };
 

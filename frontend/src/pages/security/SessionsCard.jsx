@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { LogOut, Monitor, MonitorSmartphone, RefreshCw, Smartphone, Tablet } from 'lucide-react';
 import API from '../../api';
 import { socket } from '../../socket';
-import { clearAuthData } from '../../utils/auth';
+import { clearAuthData, getSessionTimeout } from '../../utils/auth';
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Modal, Spinner } from '../../components/ui';
 import { errorMessage } from '../../components/auth/errors';
-import { fmtDateTime, fmtRelative } from '../common/format';
+import { fmtDateTime, fmtRelative, fmtTimeLimits } from '../common/format';
 
 /** A rough, dependency-free reading of a user-agent string. */
 export function describeUserAgent(ua = '') {
@@ -93,7 +93,7 @@ export default function SessionsCard() {
       <CardHeader
         icon={<MonitorSmartphone size={18} aria-hidden="true" />}
         title="Active sessions"
-        subtitle="Devices signed in to your account. Sessions end after 30 minutes idle or 12 hours at most."
+        subtitle={`Devices signed in to your account. Sessions end after ${fmtTimeLimits(getSessionTimeout())}.`}
         action={(
           <Button size="sm" variant="ghost" onClick={load} aria-label="Refresh sessions" leftIcon={<RefreshCw size={14} aria-hidden="true" />}>
             <span className="hidden sm:inline">Refresh</span>

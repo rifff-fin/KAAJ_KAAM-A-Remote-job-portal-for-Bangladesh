@@ -54,7 +54,9 @@ npm install
 npm run dev                           # http://localhost:3000
 ```
 
-Tests (110 tests on an in-memory database; never touches the real one):
+**Session time:** users are signed out after 30 minutes without activity, or 12 hours at most. Background polling doesn't count as activity. `SESSION_IDLE_MINUTES` and `SESSION_MAX_MINUTES` can shorten these limits. `npm run dev` uses 2 minutes, set in `backend/nodemon.json`, so the sign-out is easy to demonstrate.
+
+Tests (110 security tests on an in-memory database; never touches the real one):
 
 ```bash
 cd backend

@@ -4,9 +4,12 @@
 // - The session is an HttpOnly cookie set by the server, so requests only need
 //   `withCredentials`. No token is ever read or stored by page scripts.
 // - Requests that change state carry the CSRF token kept in memory by utils/auth.
+// - Requests sent while nobody is using the page carry X-Background, so polling
+//   does not keep an unattended session alive.
 // - In development Vite proxies /api to localhost:8080; in production Netlify
 //   proxies /api/* to the backend, so the cookie stays first-party.
 import axios from 'axios';
+import { isUserActive } from './utils/activity';
 import { clearAuthData, getCsrfToken, setAuthData } from './utils/auth';
 
 const API = axios.create({
@@ -20,9 +23,14 @@ const GUEST_PATHS = ['/login', '/signup'];
 API.interceptors.request.use((config) => {
   const method = (config.method || 'get').toLowerCase();
   const csrf = getCsrfToken();
-  if (UNSAFE_METHODS.has(method) && csrf) {
-    if (typeof config.headers?.set === 'function') config.headers.set('X-CSRF-Token', csrf);
-    else config.headers = { ...config.headers, 'X-CSRF-Token': csrf };
+  const setHeader = (name, value) => {
+    if (typeof config.headers?.set === 'function') config.headers.set(name, value);
+    else config.headers = { ...config.headers, [name]: value };
+  };
+  if (UNSAFE_METHODS.has(method)) {
+    if (csrf) setHeader('X-CSRF-Token', csrf);
+  } else if (!isUserActive()) {
+    setHeader('X-Background', '1');
   }
   return config;
 });
@@ -34,17 +42,23 @@ const refreshCsrfToken = () => {
     csrfRefresh = API.get('/auth/me', { skipAuthRedirect: true })
       .then(({ data }) => {
         if (!data?.user || !data?.csrfToken) throw new Error('No session');
-        setAuthData(data.user, data.csrfToken);
+        setAuthData(data.user, data.csrfToken, data.sessionTimeout);
       })
       .finally(() => { csrfRefresh = null; });
   }
   return csrfRefresh;
 };
 
-const redirectToLogin = () => {
+// Several requests can fail together when a session ends; the first one decides
+// where to go, so its reason is the one the login page shows.
+let leaving = false;
+const redirectToLogin = (reason) => {
+  if (leaving) return;
   const { pathname, search } = window.location;
   if (GUEST_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return;
-  window.location.assign(`/login?next=${encodeURIComponent(pathname + search)}`);
+  leaving = true;
+  const why = reason ? `&reason=${encodeURIComponent(reason)}` : '';
+  window.location.assign(`/login?next=${encodeURIComponent(pathname + search)}${why}`);
 };
 
 API.interceptors.response.use(
@@ -64,7 +78,7 @@ API.interceptors.response.use(
         // The session itself is gone: treat it like any other 401.
         if (refreshError.response?.status === 401 && !config.skipAuthRedirect) {
           clearAuthData();
-          redirectToLogin();
+          redirectToLogin(refreshError.response.data?.reason);
         }
         return Promise.reject(error);
       }
@@ -73,7 +87,7 @@ API.interceptors.response.use(
 
     if (status === 401 && !config.skipAuthRedirect) {
       clearAuthData();
-      redirectToLogin();
+      redirectToLogin(data?.reason);
     }
 
     return Promise.reject(error);

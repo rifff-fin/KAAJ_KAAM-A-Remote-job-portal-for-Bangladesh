@@ -1,0 +1,5 @@
+{
+  "env": {
+    "SESSION_IDLE_MINUTES": "2"
+  }
+}

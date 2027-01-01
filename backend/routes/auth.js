@@ -15,6 +15,7 @@ router.post('/2fa/resend', codeLimiter, auth.resendCode);
 
 // Session
 router.get('/me', protect, auth.getMe);
+router.get('/session', protect, auth.sessionStatus);
 router.post('/logout', auth.logout);
 router.post('/logout-all', protect, auth.logoutAll);
 router.get('/sessions', protect, auth.listSessions);

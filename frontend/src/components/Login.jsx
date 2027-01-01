@@ -19,6 +19,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Messages for redirects that end the session on purpose (?reason=…).
 const REASONS = {
   'signed-out-everywhere': 'You were signed out of all devices.',
+  idle: 'You were signed out because you were inactive. Please sign in again.',
+  expired: 'Your session reached its time limit. Please sign in again.',
   'session-key-rotated': 'The session key was rotated, which ended every session. Please sign in again.',
 };
 
@@ -41,7 +43,7 @@ export default function Login() {
   const [challenge, setChallenge] = useState(null);
 
   const finish = (data) => {
-    completeLogin(data.user, data.csrfToken);
+    completeLogin(data.user, data.csrfToken, data.sessionTimeout);
     navigate(next || roleHome(data.user), { replace: true });
   };
 
