@@ -105,13 +105,13 @@ exports.getAllPosts = async (req, res) => {
         const followingPosts = await withPeople(Feed.find({ createdBy: { $in: user.following } })
           .sort({ [sortBy]: -1 }));
 
-        // Get remaining posts (not from followed users)
+        // Get remaining posts (not from followed users), including the user's own
         const remainingPostsCount = limit - followingPosts.length;
         let otherPosts = [];
 
         if (remainingPostsCount > 0) {
           otherPosts = await withPeople(Feed.find({
-            createdBy: { $nin: [...user.following, userId] }
+            createdBy: { $nin: user.following }
           })
             .sort({ [sortBy]: -1 })
             .limit(remainingPostsCount));

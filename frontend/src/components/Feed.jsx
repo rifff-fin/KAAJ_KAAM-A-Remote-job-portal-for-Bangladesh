@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ThumbsUp, MessageCircle, Share2, Send, Image as ImageIcon, X, Trash2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { ThumbsUp, MessageCircle, Share2, Send, Image as ImageIcon, X, Pencil, Trash2, ShieldCheck, ArrowRight } from 'lucide-react';
 import API from '../api';
 import { getUser } from '../utils/auth';
-import { Avatar, Button, Card, EmptyState, EncryptedBadge, IconButton, Page, SkeletonCard, cn } from './ui';
+import { errorMessage } from './auth/errors';
+import { Alert, Avatar, Button, Card, EmptyState, EncryptedBadge, IconButton, Page, SkeletonCard, Textarea, cn } from './ui';
+
+const MAX_POST_LENGTH = 10000; // same limit as the server
 
 export default function Feed() {
   const [posts, setPosts] = useState([]);
@@ -12,6 +15,7 @@ export default function Feed() {
   const [mediaPreview, setMediaPreview] = useState([]);
   const [commentText, setCommentText] = useState({});
   const [showComments, setShowComments] = useState({});
+  const [editing, setEditing] = useState(null); // { id, body, saving, error }
   const user = getUser();
 
   useEffect(() => {
@@ -112,6 +116,22 @@ export default function Feed() {
       setCommentText({ ...commentText, [postId]: '' });
     } catch (err) {
       console.error('Error adding comment:', err);
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    const { id, body } = editing;
+    if (!body.trim()) return;
+
+    setEditing({ ...editing, saving: true, error: null });
+    try {
+      const response = await API.put(`/feed/${id}`, { body });
+      setPosts((list) => list.map((post) => (post._id === id ? response.data.post : post)));
+      setEditing(null);
+    } catch (err) {
+      console.error('Error updating post:', err);
+      setEditing((current) => current && { ...current, saving: false, error: errorMessage(err, "Couldn't save your changes.") });
     }
   };
 
@@ -257,14 +277,52 @@ export default function Feed() {
                     </Link>
 
                     {user?.id === post.createdBy?._id && (
-                      <IconButton label="Delete post" size="sm" variant="danger" onClick={() => handleDeletePost(post._id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </IconButton>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <IconButton
+                          label="Edit post"
+                          size="sm"
+                          disabled={Boolean(editing?.saving)}
+                          onClick={() => setEditing({ id: post._id, body: post.body || '', saving: false, error: null })}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </IconButton>
+                        <IconButton label="Delete post" size="sm" variant="danger" onClick={() => handleDeletePost(post._id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </IconButton>
+                      </div>
                     )}
                   </div>
 
                   {/* Post Body */}
-                  {post.body && <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed text-ink">{post.body}</p>}
+                  {editing?.id === post._id ? (
+                    <form onSubmit={handleSaveEdit} className="mt-3 space-y-3">
+                      {editing.error && <Alert variant="error">{editing.error}</Alert>}
+                      <Textarea
+                        autoFocus
+                        rows={4}
+                        maxLength={MAX_POST_LENGTH}
+                        value={editing.body}
+                        onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+                        disabled={editing.saving}
+                        aria-label="Edit your post"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button type="button" size="sm" variant="ghost" disabled={editing.saving} onClick={() => setEditing(null)}>
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          size="sm"
+                          loading={editing.saving}
+                          disabled={!editing.body.trim() || editing.body.trim() === post.body}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    post.body && <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed text-ink">{post.body}</p>
+                  )}
                 </div>
 
                 {/* Media */}
