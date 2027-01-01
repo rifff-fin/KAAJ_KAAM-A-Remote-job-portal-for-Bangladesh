@@ -12,8 +12,6 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:verbose": "jest --verbose",
-    "test:direct-messages": "jest 22201979_DirectMessages.test.ts",
-    "test:search": "jest 23201686_search.test.js",
     "test:security": "jest src/tests/crypto src/tests/security src/tests/compat",
     "kms:root-key": "node scripts/generateRootKey.js",
     "admin:create": "node scripts/createAdmin.js"
