@@ -3,13 +3,13 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { socket } from '../socket';
 import API from '../api';
-import { FiSend, FiPaperclip, FiX } from 'react-icons/fi';
-import { Phone, Video, PhoneIncoming, PhoneOutgoing, PhoneMissed, User, Mail, MapPin, Star, Briefcase, X, Info, FileText, Presentation, FileSpreadsheet, Table, Archive, Download, Image, Video as VideoIcon, File, Calendar, MessageSquare, Plus } from 'lucide-react';
+import { Phone, Video, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mail, MapPin, Star, Briefcase, X, Info, FileText, Presentation, FileSpreadsheet, Table, Archive, Download, Image, Video as VideoIcon, File, Calendar, MessageSquare, Plus, Send, Paperclip, ArrowLeft, Lock } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import VideoCallModal from './VideoCallModal';
 import ScheduleMeetingModal from './ScheduleMeetingModal';
 import MeetingInviteCard from './MeetingInviteCard';
 import { getUser } from '../utils/auth';
+import { Avatar, Badge, Button, EmptyState, EncryptedBadge, IconButton, LoadingState, cn } from './ui';
 
 export default function ChatWindow() {
   const { conversationId } = useParams();
@@ -63,8 +63,6 @@ export default function ChatWindow() {
     const fetchData = async () => {
       try {
         setLoading(true);
-        console.log('Fetching conversation:', conversationId);
-        console.log('Current user:', user);
 
         const [convRes, msgRes, meetingsRes] = await Promise.all([
           API.get(`/chat/conversations/${conversationId}`),
@@ -72,9 +70,6 @@ export default function ChatWindow() {
           API.get(`/meetings/conversations/${conversationId}/meetings`)
         ]);
 
-        console.log('Conversation data:', convRes.data);
-        console.log('Messages data:', msgRes.data);
-        console.log('Meetings data:', meetingsRes.data);
 
         setConversation(convRes.data);
         setMessages(msgRes.data.messages || []);
@@ -114,14 +109,12 @@ export default function ChatWindow() {
     };
 
     const handleMeetingInvite = (data) => {
-      console.log('Meeting invite received:', data);
       if (data.meeting) {
         setMeetings(prev => [...prev, data.meeting]);
       }
     };
 
     const handleMeetingUpdate = (data) => {
-      console.log('Meeting update received:', data);
       setMeetings(prev => prev.map(m => m._id === data._id ? data : m));
     };
 
@@ -173,11 +166,9 @@ export default function ChatWindow() {
     
     // Prevent duplicate calls
     if (processedCallsRef.current.has(callId)) {
-      console.log('Call already processed, ignoring');
       return;
     }
     
-    console.log('Incoming call received:', data);
     processedCallsRef.current.add(callId);
     
     setIncomingCall(data);
@@ -186,7 +177,6 @@ export default function ChatWindow() {
   };
 
   const initiateCall = (type) => {
-    console.log('Initiating call:', type);
     setCallType(type);
     setShowCallModal(true);
     setIncomingCall(null);
@@ -211,7 +201,6 @@ export default function ChatWindow() {
         },
       });
 
-      console.log('Message sent successfully:', response.data);
       setMessageText('');
       setAttachments([]);
     } catch (err) {
@@ -234,38 +223,32 @@ export default function ChatWindow() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-white">
-        <p className="text-gray-500 text-lg">Loading conversation...</p>
-      </div>
+      <main className="flex h-[calc(100vh-4rem)] items-center justify-center bg-surface-muted">
+        <LoadingState label="Loading conversation..." />
+      </main>
     );
   }
 
   if (!conversation) {
     return (
-      <div className="flex items-center justify-center h-screen bg-white">
-        <div className="text-center">
-          <p className="text-gray-600 mb-4">Conversation not found</p>
-          <p className="text-xs text-gray-500 mb-4">
-            Conversation ID: {conversationId}<br/>
-            User ID: {user?.id || 'Not found'}
-          </p>
-          <button
-            onClick={() => navigate('/messages')}
-            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
-          >
-            Back to Messages
-          </button>
-        </div>
-      </div>
+      <main className="flex h-[calc(100vh-4rem)] items-center justify-center bg-surface-muted px-4">
+        <EmptyState
+          icon={<MessageSquare size={26} />}
+          title="Conversation not found"
+          description="It may have been removed, or you may not be a participant."
+          action={
+            <Button onClick={() => navigate('/messages')} leftIcon={<ArrowLeft size={16} />}>
+              Back to Messages
+            </Button>
+          }
+        />
+      </main>
     );
   }
 
   const otherUser = conversation.participants?.find(p => {
-    console.log('Checking participant:', p._id, 'against user:', user.id);
     return p._id && p._id.toString() !== user.id?.toString();
   });
-
-  console.log('Other user found:', otherUser);
 
   // Helper function to get file icon
   const getFileIcon = (fileType, size = 20) => {
@@ -316,151 +299,148 @@ export default function ChatWindow() {
 
   if (!otherUser) {
     return (
-      <div className="flex items-center justify-center h-screen bg-white">
-        <div className="text-center">
-          <p className="text-gray-600 mb-4">Invalid conversation - could not find other participant</p>
-          <p className="text-xs text-gray-500 mb-4">
-            Participants: {conversation.participants?.map(p => p._id).join(', ')}<br/>
-            Your ID: {user?.id}
-          </p>
-          <button
-            onClick={() => navigate('/messages')}
-            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
-          >
-            Back to Messages
-          </button>
-        </div>
-      </div>
+      <main className="flex h-[calc(100vh-4rem)] items-center justify-center bg-surface-muted px-4">
+        <EmptyState
+          icon={<MessageSquare size={26} />}
+          title="Invalid conversation"
+          description="We could not find the other participant in this conversation."
+          action={
+            <Button onClick={() => navigate('/messages')} leftIcon={<ArrowLeft size={16} />}>
+              Back to Messages
+            </Button>
+          }
+        />
+      </main>
     );
   }
 
+  const activeMeetingCount = meetings.filter(m => ['pending', 'accepted'].includes(m.status)).length;
+  const panelClass = 'absolute inset-y-0 right-0 z-20 flex w-full max-w-sm flex-col border-l border-line bg-white shadow-overlay motion-safe:animate-slide-in-panel lg:static lg:z-auto lg:w-80 lg:shadow-none lg:animate-none';
+
   return (
-    <div className="flex h-screen bg-gray-100">
+    <main className="relative flex h-[calc(100vh-4rem)] overflow-hidden bg-surface-muted">
       {/* Main Chat Area */}
-      <div className="flex flex-col flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
 
       {/* Header */}
-      <div className="flex flex-col bg-white border-b shadow-sm">
+      <div className="flex flex-col border-b border-line bg-white">
         {/* Top Row - User Info & Actions */}
-        <div className="flex items-center justify-between px-5 py-4">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-          <button
-            onClick={() => navigate(`/profile/${otherUser?._id}`)}
-            className="relative w-12 h-12 flex-shrink-0 hover:opacity-80 transition"
-            title="View profile"
-          >
-            <img
-              src={otherUser?.profile?.avatar || `https://ui-avatars.com/api/?name=${otherUser?.name}`}
-              className="w-full h-full rounded-full object-cover"
-              alt={otherUser?.name}
-            />
-            <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white
-              ${otherUserOnline ? 'bg-green-500' : 'bg-gray-400'}`} />
-          </button>
-          <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-2 px-3 py-3 sm:px-5">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <IconButton label="Back to messages" size="sm" className="sm:hidden" onClick={() => navigate('/messages')}>
+              <ArrowLeft size={18} />
+            </IconButton>
             <button
               onClick={() => navigate(`/profile/${otherUser?._id}`)}
-              className="font-semibold text-gray-800 hover:text-blue-600 transition truncate block text-left"
+              className="shrink-0 rounded-full transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               title="View profile"
             >
-              {otherUser?.name}
+              <Avatar
+                src={otherUser?.profile?.avatar}
+                name={otherUser?.name}
+                alt={otherUser?.name}
+                size="lg"
+                status={otherUserOnline ? 'online' : 'offline'}
+              />
             </button>
-            <p className="text-xs text-gray-500">
-              {otherUserOnline ? 'Online' : 'Offline'}
-            </p>
+            <div className="min-w-0 flex-1">
+              <button
+                onClick={() => navigate(`/profile/${otherUser?._id}`)}
+                className="block truncate text-left font-semibold text-ink transition-colors hover:text-brand-700"
+                title="View profile"
+              >
+                {otherUser?.name}
+              </button>
+              <p className="flex items-center gap-1.5 text-xs text-ink-subtle">
+                <span className={otherUserOnline ? 'text-emerald-600' : ''}>{otherUserOnline ? 'Online' : 'Offline'}</span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1"><Lock size={11} /> Encrypted at rest</span>
+              </p>
+            </div>
           </div>
-        </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowScheduleMeeting(true)}
-              className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition"
-              title="Schedule Meeting"
-            >
-              <Calendar size={20} />
-            </button>
-            <button
-              onClick={() => initiateCall('audio')}
-              className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition"
-              title="Voice Call"
-            >
-              <Phone size={20} />
-            </button>
-            <button
-              onClick={() => initiateCall('video')}
-              className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition"
-              title="Video Call"
-            >
-              <Video size={20} />
-            </button>
-            <button
-              onClick={() => setShowContactInfo(!showContactInfo)}
-              className={`p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition ${showContactInfo ? 'bg-gray-100' : ''}`}
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <IconButton label="Schedule Meeting" title="Schedule Meeting" onClick={() => setShowScheduleMeeting(true)} className="hidden sm:inline-flex">
+              <Calendar size={19} />
+            </IconButton>
+            <IconButton label="Voice Call" title="Voice Call" onClick={() => initiateCall('audio')}>
+              <Phone size={19} />
+            </IconButton>
+            <IconButton label="Video Call" title="Video Call" onClick={() => initiateCall('video')}>
+              <Video size={19} />
+            </IconButton>
+            <IconButton
+              label="Contact Info"
               title="Contact Info"
+              active={showContactInfo}
+              onClick={() => setShowContactInfo(!showContactInfo)}
             >
-              <Info size={20} />
-            </button>
-            <button
-              onClick={() => setShowMediaPanel(!showMediaPanel)}
-              className={`p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition ${showMediaPanel ? 'bg-gray-100' : ''}`}
+              <Info size={19} />
+            </IconButton>
+            <IconButton
+              label="Media & Documents"
               title="Media & Documents"
+              active={showMediaPanel}
+              onClick={() => setShowMediaPanel(!showMediaPanel)}
             >
-              <Image size={20} />
-            </button>
-            <button
-              onClick={() => navigate('/messages')}
-              className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition"
-            >
-              <FiX size={22} />
-            </button>
+              <Image size={19} />
+            </IconButton>
+            <IconButton label="Close chat" onClick={() => navigate('/messages')} className="hidden sm:inline-flex">
+              <X size={20} />
+            </IconButton>
           </div>
         </div>
 
         {/* Tabs Row */}
-        <div className="flex border-t border-gray-100">
+        <div className="flex border-t border-line" role="tablist">
           <button
+            role="tab"
+            aria-selected={activeTab === 'messages'}
             onClick={() => setActiveTab('messages')}
-            className={`flex-1 py-3 text-sm font-medium transition relative ${
-              activeTab === 'messages'
-                ? 'text-blue-600'
-                : 'text-gray-600 hover:text-gray-900'
-            }`}
+            className={cn(
+              'relative flex flex-1 items-center justify-center gap-2 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500',
+              activeTab === 'messages' ? 'text-brand-700' : 'text-ink-muted hover:text-ink'
+            )}
           >
-            <MessageSquare size={16} className="inline mr-2" />
+            <MessageSquare size={16} />
             Messages
             {activeTab === 'messages' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600"></div>
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-600" />
             )}
           </button>
           <button
+            role="tab"
+            aria-selected={activeTab === 'meetings'}
             onClick={() => setActiveTab('meetings')}
-            className={`flex-1 py-3 text-sm font-medium transition relative ${
-              activeTab === 'meetings'
-                ? 'text-blue-600'
-                : 'text-gray-600 hover:text-gray-900'
-            }`}
+            className={cn(
+              'relative flex flex-1 items-center justify-center gap-2 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500',
+              activeTab === 'meetings' ? 'text-brand-700' : 'text-ink-muted hover:text-ink'
+            )}
           >
-            <Calendar size={16} className="inline mr-2" />
+            <Calendar size={16} />
             Meetings
-            {meetings.filter(m => ['pending', 'accepted'].includes(m.status)).length > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 bg-blue-600 text-white text-xs rounded-full">
-                {meetings.filter(m => ['pending', 'accepted'].includes(m.status)).length}
+            {activeMeetingCount > 0 && (
+              <span className="rounded-full bg-brand-600 px-1.5 py-px text-xs text-white tabular-nums">
+                {activeMeetingCount}
               </span>
             )}
             {activeTab === 'meetings' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600"></div>
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-600" />
             )}
           </button>
         </div>
       </div>
 
       {/* Content Area - Messages or Meetings */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-3">
+      <div className="scrollbar-thin flex-1 space-y-3 overflow-y-auto px-3 py-5 sm:px-5">
         {activeTab === 'messages' ? (
           <>
             {messages.length === 0 && (
-              <div className="flex items-center justify-center h-full text-gray-400">
-                No messages yet. Start the conversation!
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100">
+                  <MessageSquare size={24} />
+                </span>
+                <p className="text-sm text-ink-muted">No messages yet. Start the conversation!</p>
               </div>
             )}
 
@@ -478,21 +458,21 @@ export default function ChatWindow() {
             };
             
             return (
-              <div key={msg._id || i} className="flex justify-center my-3">
-                <div className="bg-gray-100 rounded-lg px-4 py-2 flex items-center gap-2 text-sm text-gray-600">
+              <div key={msg._id || i} className="my-3 flex justify-center">
+                <div className="flex items-center gap-2 rounded-full border border-line bg-white px-4 py-1.5 text-sm text-ink-muted shadow-card">
                   {msg.callInfo?.status === 'completed' ? (
                     isInitiator ? (
-                      <PhoneOutgoing size={16} className="text-green-600" />
+                      <PhoneOutgoing size={15} className="text-emerald-600" />
                     ) : (
-                      <PhoneIncoming size={16} className="text-blue-600" />
+                      <PhoneIncoming size={15} className="text-brand-600" />
                     )
                   ) : (
-                    <PhoneMissed size={16} className="text-red-500" />
+                    <PhoneMissed size={15} className="text-accent-600" />
                   )}
                   {msg.callInfo?.callType === 'video' ? (
-                    <Video size={16} className="text-gray-500" />
+                    <Video size={15} className="text-ink-subtle" />
                   ) : (
-                    <Phone size={16} className="text-gray-500" />
+                    <Phone size={15} className="text-ink-subtle" />
                   )}
                   <span>
                     {msg.callInfo?.status === 'completed' 
@@ -501,7 +481,7 @@ export default function ChatWindow() {
                       ? `${isInitiator ? 'Declined' : 'Missed'} call`
                       : 'Call ended'}
                   </span>
-                  <span className="text-xs text-gray-400">
+                  <span className="text-xs text-ink-subtle">
                     {msg.createdAt && formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true })}
                   </span>
                 </div>
@@ -513,23 +493,24 @@ export default function ChatWindow() {
           return (
             <div
               key={msg._id || i}
-              className={`flex ${mine ? 'justify-end' : 'justify-start'} animate-[fadeIn_0.3s_ease-out]`}
+              className={cn('flex items-end gap-2 motion-safe:animate-fade-in', mine ? 'justify-end' : 'justify-start')}
             >
               {!mine && (
                 <button
                   onClick={() => navigate(`/profile/${msg.sender?._id}`)}
-                  className="hover:opacity-80 transition"
+                  className="mb-5 shrink-0 rounded-full transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
-                  <img
-                    src={msg.sender?.profile?.avatar || `https://ui-avatars.com/api/?name=${msg.sender?.name || 'User'}`}
+                  <Avatar
+                    src={msg.sender?.profile?.avatar}
+                    name={msg.sender?.name || 'User'}
                     alt={msg.sender?.name || 'User'}
-                    className="w-8 h-8 rounded-full mr-2"
+                    size="sm"
                   />
                 </button>
               )}
-              <div className={`max-w-[60%] ${mine ? 'text-right' : ''}`}>
+              <div className={cn('flex max-w-[78%] flex-col sm:max-w-[60%]', mine ? 'items-end' : 'items-start')}>
                 {msg.attachments && msg.attachments.length > 0 && (
-                  <div className="mb-2 space-y-2">
+                  <div className="mb-1.5 space-y-2">
                     {msg.attachments.map((att, idx) => (
                       <div key={idx}>
                         {att.type === 'image' ? (
@@ -537,35 +518,36 @@ export default function ChatWindow() {
                             href={att.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block rounded-lg overflow-hidden hover:opacity-90 transition"
+                            className="block overflow-hidden rounded-xl ring-1 ring-line transition-opacity hover:opacity-90"
                           >
                             <img
                               src={att.url}
                               alt={att.name}
-                              className="max-w-xs max-h-64 rounded-lg object-cover"
+                              className="max-h-64 max-w-[16rem] object-cover sm:max-w-xs"
                             />
                           </a>
                         ) : att.type === 'video' ? (
                           <video
                             src={att.url}
                             controls
-                            className="max-w-xs max-h-64 rounded-lg"
+                            className="max-h-64 max-w-[16rem] rounded-xl sm:max-w-xs"
                           />
                         ) : (
                           <a
                             href={att.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
-                              mine ? 'bg-blue-600 text-white' : 'bg-white border border-gray-200 text-gray-900'
-                            } hover:opacity-90 transition group`}
+                            className={cn(
+                              'group flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-opacity hover:opacity-90',
+                              mine ? 'bg-brand-600 text-white' : 'border border-line bg-white text-ink'
+                            )}
                           >
                             {getFileIcon(att.type, 18)}
-                            <div className="flex-1 min-w-0">
-                              <p className="font-medium truncate">{att.name}</p>
-                              {att.size && <p className={`text-xs ${mine ? 'text-blue-100' : 'text-gray-500'}`}>{formatFileSize(att.size)}</p>}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium">{att.name}</p>
+                              {att.size && <p className={cn('text-xs', mine ? 'text-brand-100' : 'text-ink-subtle')}>{formatFileSize(att.size)}</p>}
                             </div>
-                            <Download size={16} className="opacity-0 group-hover:opacity-100 transition" />
+                            <Download size={16} className="opacity-0 transition-opacity group-hover:opacity-100" />
                           </a>
                         )}
                       </div>
@@ -573,15 +555,18 @@ export default function ChatWindow() {
                   </div>
                 )}
                 {msg.text && (
-                  <p className={`px-4 py-2 text-sm rounded-xl
-                    ${mine
-                      ? 'bg-blue-500 text-white rounded-br-sm'
-                      : 'bg-white border rounded-bl-sm'}`}
+                  <p
+                    className={cn(
+                      'whitespace-pre-wrap break-words rounded-2xl px-4 py-2 text-left text-sm leading-relaxed',
+                      mine
+                        ? 'rounded-br-md bg-brand-600 text-white'
+                        : 'rounded-bl-md border border-line bg-white text-ink shadow-card'
+                    )}
                   >
                     {msg.text}
                   </p>
                 )}
-                <span className="text-xs text-gray-400">
+                <span className="mt-1 px-1 text-[11px] text-ink-subtle">
                   {msg.createdAt && formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true })}
                 </span>
               </div>
@@ -590,11 +575,11 @@ export default function ChatWindow() {
             })}
 
             {isTyping && (
-              <div className="flex items-center gap-2">
-                <div className="px-4 py-2 bg-white border rounded-xl flex gap-1">
-                  <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" />
-                  <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-150" />
-                  <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-300" />
+              <div className="flex items-center gap-2" aria-label={`${otherUser?.name || 'User'} is typing`}>
+                <div className="flex gap-1 rounded-2xl rounded-bl-md border border-line bg-white px-4 py-3 shadow-card">
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-ink-subtle" />
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-ink-subtle delay-150" />
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-ink-subtle delay-300" />
                 </div>
               </div>
             )}
@@ -602,25 +587,24 @@ export default function ChatWindow() {
             <div ref={messagesEndRef} />
           </>
         ) : (
-          <div className="space-y-3">
+          <div className="mx-auto max-w-2xl space-y-3">
             {/* Schedule Meeting Button */}
-            <button
+            <Button
               onClick={() => setShowScheduleMeeting(true)}
-              className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg hover:from-blue-700 hover:to-indigo-700 transition font-medium shadow-lg flex items-center justify-center gap-2"
+              fullWidth
+              size="lg"
+              leftIcon={<Plus size={18} />}
             >
-              <Plus size={20} />
               Schedule New Meeting
-            </button>
+            </Button>
 
             {/* Meetings List */}
             {meetings.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-64 text-center">
-                <Calendar size={64} className="text-gray-300 mb-4" />
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">No meetings scheduled</h3>
-                <p className="text-sm text-gray-600 mb-4">
-                  Schedule your first meeting to discuss project details
-                </p>
-              </div>
+              <EmptyState
+                icon={<Calendar size={26} />}
+                title="No meetings scheduled"
+                description="Schedule your first meeting to discuss project details"
+              />
             ) : (
               <div className="space-y-3">
                 {meetings
@@ -642,29 +626,25 @@ export default function ChatWindow() {
       </div>
 
       {/* Input */}
-      <div className="bg-white border-t px-5 py-4">
+      <div className="border-t border-line bg-white px-3 py-3 sm:px-5">
         {attachments.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {attachments.map((file, idx) => (
-              <div key={idx} className="flex items-center gap-1 bg-gray-100 px-2 py-1 rounded-lg text-xs">
-                <span className="truncate max-w-[100px]">{file.name}</span>
-                <button onClick={() => removeAttachment(idx)} className="text-red-500 hover:text-red-700">
-                  <FiX size={14} />
+              <div key={idx} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted py-1 pl-2.5 pr-1 text-xs text-ink">
+                <Paperclip size={12} className="text-ink-subtle" />
+                <span className="max-w-[120px] truncate">{file.name}</span>
+                <button
+                  onClick={() => removeAttachment(idx)}
+                  aria-label={`Remove ${file.name}`}
+                  className="rounded p-0.5 text-ink-subtle transition-colors hover:bg-accent-50 hover:text-accent-700"
+                >
+                  <X size={14} />
                 </button>
               </div>
             ))}
           </div>
         )}
         <div className="flex items-center gap-2">
-          <input
-            value={messageText}
-            onChange={handleTyping}
-            onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
-            placeholder="Type a message..."
-            className="flex-1 px-4 py-2 border rounded-full text-sm
-                       focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            disabled={sending}
-          />
           <input
             ref={fileInputRef}
             type="file"
@@ -673,21 +653,31 @@ export default function ChatWindow() {
             onChange={handleFileSelect}
             className="hidden"
           />
-          <button 
+          <IconButton
+            label="Attach files"
+            variant="subtle"
             onClick={() => fileInputRef.current?.click()}
-            className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition"
             disabled={sending}
+            className="rounded-full"
           >
-            <FiPaperclip />
-          </button>
+            <Paperclip size={18} />
+          </IconButton>
+          <input
+            value={messageText}
+            onChange={handleTyping}
+            onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
+            placeholder="Type a message..."
+            aria-label="Message"
+            className="h-10 min-w-0 flex-1 rounded-full border border-line-strong bg-surface-muted px-4 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:opacity-60"
+            disabled={sending}
+          />
           <button
             onClick={sendMessage}
             disabled={(!messageText.trim() && attachments.length === 0) || sending}
-            className="w-10 h-10 rounded-full bg-blue-500 text-white
-                       flex items-center justify-center
-                       hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition"
+            aria-label="Send message"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-line-strong"
           >
-            <FiSend />
+            <Send size={17} />
           </button>
         </div>
       </div>
@@ -701,7 +691,6 @@ export default function ChatWindow() {
             incomingOffer={incomingCall?.offer}
             callType={callType}
             onClose={() => {
-              console.log('Closing call modal');
               setShowCallModal(false);
               setIncomingCall(null);
               setCallType(null);
@@ -725,23 +714,20 @@ export default function ChatWindow() {
 
       {/* Media & Documents Panel */}
       {showMediaPanel && (
-        <div className="w-80 bg-white border-l border-gray-200 overflow-y-auto">
-          <div className="p-5">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-gray-900">Media & Documents</h3>
-              <button
-                onClick={() => setShowMediaPanel(false)}
-                className="p-1 hover:bg-gray-100 rounded-lg transition"
-              >
-                <X size={20} className="text-gray-600" />
-              </button>
-            </div>
+        <aside className={panelClass} aria-label="Media and documents">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h3 className="font-display text-base font-semibold text-ink">Media & Documents</h3>
+            <IconButton label="Close panel" size="sm" onClick={() => setShowMediaPanel(false)}>
+              <X size={18} />
+            </IconButton>
+          </div>
 
+          <div className="scrollbar-thin flex-1 overflow-y-auto p-5">
             {/* Media Section */}
             {mediaItems.length > 0 && (
               <div className="mb-6">
-                <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                  <Image size={16} />
+                <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  <Image size={14} />
                   Media ({mediaItems.length})
                 </h4>
                 <div className="grid grid-cols-3 gap-2">
@@ -751,13 +737,13 @@ export default function ChatWindow() {
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="aspect-square rounded-lg overflow-hidden hover:opacity-80 transition bg-gray-100"
+                      className="aspect-square overflow-hidden rounded-lg bg-surface-sunken ring-1 ring-line transition-opacity hover:opacity-80"
                     >
                       {item.type === 'image' ? (
-                        <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
+                        <img src={item.url} alt={item.name} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gray-200">
-                          <VideoIcon size={24} className="text-gray-600" />
+                        <div className="flex h-full w-full items-center justify-center">
+                          <VideoIcon size={22} className="text-ink-subtle" />
                         </div>
                       )}
                     </a>
@@ -769,8 +755,8 @@ export default function ChatWindow() {
             {/* Documents Section */}
             {documentItems.length > 0 && (
               <div>
-                <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                  <File size={16} />
+                <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  <File size={14} />
                   Documents ({documentItems.length})
                 </h4>
                 <div className="space-y-2">
@@ -780,14 +766,14 @@ export default function ChatWindow() {
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition group"
+                      className="group flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:bg-surface-muted"
                     >
                       {getFileIcon(item.type, 20)}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
-                        <p className="text-xs text-gray-500">{formatFileSize(item.size)}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{item.name}</p>
+                        <p className="text-xs text-ink-subtle">{formatFileSize(item.size)}</p>
                       </div>
-                      <Download size={16} className="text-gray-400 opacity-0 group-hover:opacity-100 transition" />
+                      <Download size={16} className="text-ink-subtle opacity-0 transition-opacity group-hover:opacity-100" />
                     </a>
                   ))}
                 </div>
@@ -795,49 +781,48 @@ export default function ChatWindow() {
             )}
 
             {mediaItems.length === 0 && documentItems.length === 0 && (
-              <div className="text-center py-12">
-                <Image size={48} className="mx-auto text-gray-300 mb-3" />
-                <p className="text-sm text-gray-500">No media or documents yet</p>
-              </div>
+              <EmptyState
+                icon={<Image size={24} />}
+                title="No media or documents yet"
+              />
             )}
           </div>
-        </div>
+        </aside>
       )}
 
       {/* Contact Info Sidebar */}
       {showContactInfo && otherUser && !showMediaPanel && (
-        <div className="w-80 bg-white border-l border-gray-200 overflow-y-auto">
-          <div className="p-5">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-gray-900">Contact Info</h3>
-              <button
-                onClick={() => setShowContactInfo(false)}
-                className="p-1 hover:bg-gray-100 rounded-lg transition"
-              >
-                <X size={20} className="text-gray-600" />
-              </button>
-            </div>
+        <aside className={panelClass} aria-label="Contact info">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h3 className="font-display text-base font-semibold text-ink">Contact Info</h3>
+            <IconButton label="Close panel" size="sm" onClick={() => setShowContactInfo(false)}>
+              <X size={18} />
+            </IconButton>
+          </div>
 
+          <div className="scrollbar-thin flex-1 overflow-y-auto p-5">
             {/* Profile Picture */}
-            <div className="text-center mb-6">
+            <div className="mb-6 text-center">
               <button
                 onClick={() => navigate(`/profile/${otherUser._id}`)}
-                className="inline-block hover:opacity-80 transition"
+                className="mx-auto mb-3 block rounded-full transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
-                <img
-                  src={otherUser?.profile?.avatar || `https://ui-avatars.com/api/?name=${otherUser?.name}`}
-                  className="w-24 h-24 rounded-full object-cover mx-auto mb-3 border-4 border-gray-100"
+                <Avatar
+                  src={otherUser?.profile?.avatar}
+                  name={otherUser?.name}
                   alt={otherUser?.name}
+                  size="2xl"
+                  className="ring-4 ring-surface-muted"
                 />
               </button>
               <button
                 onClick={() => navigate(`/profile/${otherUser._id}`)}
-                className="font-bold text-lg text-gray-900 hover:text-blue-600 transition"
+                className="font-display text-lg font-semibold text-ink transition-colors hover:text-brand-700"
               >
                 {otherUser?.name}
               </button>
               {otherUser?.profile?.bio && (
-                <p className="text-sm text-gray-600 mt-2">{otherUser.profile.bio}</p>
+                <p className="mt-2 text-sm text-ink-muted">{otherUser.profile.bio}</p>
               )}
             </div>
 
@@ -845,30 +830,30 @@ export default function ChatWindow() {
             <div className="space-y-4">
               {otherUser?.email && (
                 <div className="flex items-start gap-3">
-                  <Mail className="w-5 h-5 text-gray-400 mt-0.5 flex-shrink-0" />
-                  <div>
-                    <p className="text-xs text-gray-500 font-medium">Email</p>
-                    <p className="text-sm text-gray-900">{otherUser.email}</p>
+                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-ink-subtle">Email</p>
+                    <p className="break-all text-sm text-ink">{otherUser.email}</p>
                   </div>
                 </div>
               )}
 
               {otherUser?.profile?.location && (
                 <div className="flex items-start gap-3">
-                  <MapPin className="w-5 h-5 text-gray-400 mt-0.5 flex-shrink-0" />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
                   <div>
-                    <p className="text-xs text-gray-500 font-medium">Location</p>
-                    <p className="text-sm text-gray-900">{otherUser.profile.location}</p>
+                    <p className="text-xs font-medium text-ink-subtle">Location</p>
+                    <p className="text-sm text-ink">{otherUser.profile.location}</p>
                   </div>
                 </div>
               )}
 
               {otherUser?.rating?.average > 0 && (
                 <div className="flex items-start gap-3">
-                  <Star className="w-5 h-5 text-yellow-500 mt-0.5 flex-shrink-0 fill-current" />
+                  <Star className="mt-0.5 h-4 w-4 shrink-0 fill-amber-400 text-amber-400" />
                   <div>
-                    <p className="text-xs text-gray-500 font-medium">Rating</p>
-                    <p className="text-sm text-gray-900">
+                    <p className="text-xs font-medium text-ink-subtle">Rating</p>
+                    <p className="text-sm text-ink">
                       {otherUser.rating.average.toFixed(1)} ({otherUser.rating.count} reviews)
                     </p>
                   </div>
@@ -877,39 +862,35 @@ export default function ChatWindow() {
 
               {otherUser?.profile?.skills && otherUser.profile.skills.length > 0 && (
                 <div className="flex items-start gap-3">
-                  <Briefcase className="w-5 h-5 text-gray-400 mt-0.5 flex-shrink-0" />
+                  <Briefcase className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
                   <div>
-                    <p className="text-xs text-gray-500 font-medium mb-2">Skills</p>
-                    <div className="flex flex-wrap gap-1">
+                    <p className="mb-2 text-xs font-medium text-ink-subtle">Skills</p>
+                    <div className="flex flex-wrap gap-1.5">
                       {otherUser.profile.skills.slice(0, 5).map((skill, idx) => (
-                        <span key={idx} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-md">
-                          {skill}
-                        </span>
+                        <Badge key={idx} variant="brand">{skill}</Badge>
                       ))}
                     </div>
                   </div>
                 </div>
               )}
+
+              {(otherUser?.email || otherUser?.profile?.location) && (
+                <EncryptedBadge label="Contact details encrypted" />
+              )}
             </div>
 
             {/* Actions */}
             <div className="mt-6 space-y-2">
-              <button
-                onClick={() => navigate(`/profile/${otherUser._id}`)}
-                className="w-full py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium"
-              >
+              <Button fullWidth onClick={() => navigate(`/profile/${otherUser._id}`)}>
                 View Full Profile
-              </button>
-              <button
-                onClick={() => setShowContactInfo(false)}
-                className="w-full py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition font-medium"
-              >
+              </Button>
+              <Button fullWidth variant="outline" onClick={() => setShowContactInfo(false)}>
                 Close
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
+        </aside>
       )}
-    </div>
+    </main>
   );
 }

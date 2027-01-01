@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Briefcase, Users, CheckCircle, Clock, MessageSquare, UserCheck, UserX, Eye, TrendingUp } from 'lucide-react';
+import { Plus, Briefcase, Users, CheckCircle, Clock, MessageSquare, UserCheck, UserX, Eye, TrendingUp, Wallet, Star, ArrowRight } from 'lucide-react';
 import API from '../api';
 import StatCard from './StatCard';
 import ApplyJobModal from './ApplyJobModal';
@@ -9,6 +9,7 @@ import ConfirmationModal from './ConfirmationModal';
 import PaymentModal from './PaymentModal';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { getUser } from '../utils/auth';
+import { Avatar, Badge, Button, Card, EmptyState, Page, PageHeader, Skeleton } from './ui';
 
 export default function ClientDashboard() {
   const [jobs, setJobs] = useState([]);
@@ -161,8 +162,11 @@ export default function ClientDashboard() {
     setShowApplyModal(true);
   };
 
+  const jobStatusVariant = (status) =>
+    status === 'open' ? 'success' : status === 'in-progress' ? 'info' : status === 'completed' ? 'brand' : 'neutral';
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 py-8">
+    <Page>
       {/* Toast Notification */}
       {toast && (
         <Toast
@@ -183,303 +187,278 @@ export default function ClientDashboard() {
         />
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-8">
-          <div>
-            <h1 className="text-4xl font-bold text-gray-900 mb-2">Client Dashboard</h1>
-            <p className="text-gray-600">Browse gigs and manage your job postings</p>
-          </div>
-          <Link
-            to="/post-job"
-            className="mt-4 md:mt-0 flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl hover:shadow-lg transition font-medium"
-          >
-            <Plus className="w-5 h-5" />
+      <PageHeader
+        eyebrow="Client"
+        title="Client Dashboard"
+        subtitle="Browse gigs and manage your job postings"
+        actions={
+          <Button as={Link} to="/post-job" leftIcon={<Plus className="h-4 w-4" />}>
             Post New Job
-          </Link>
+          </Button>
+        }
+      />
+
+      {/* Stats Grid */}
+      {stats ? (
+        <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+          <StatCard icon={Briefcase} label="Available Gigs" value={stats.totalGigs} color="blue" />
+          <StatCard icon={Briefcase} label="My Jobs" value={stats.totalJobs} color="purple" />
+          <StatCard icon={Clock} label="Open Jobs" value={stats.openJobs} color="green" />
+          <StatCard icon={Users} label="In Progress" value={stats.inProgress} color="orange" />
+          <StatCard icon={CheckCircle} label="Completed" value={stats.completed} color="teal" />
+          <StatCard icon={Users} label="Total Applicants" value={stats.totalApplicants} color="indigo" />
         </div>
-
-        {/* Stats Grid */}
-        {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6 mb-8">
-            <StatCard
-              icon={Briefcase}
-              label="Available Gigs"
-              value={stats.totalGigs}
-              color="blue"
-            />
-            <StatCard
-              icon={Briefcase}
-              label="My Jobs"
-              value={stats.totalJobs}
-              color="purple"
-            />
-            <StatCard
-              icon={Clock}
-              label="Open Jobs"
-              value={stats.openJobs}
-              color="green"
-            />
-            <StatCard
-              icon={Users}
-              label="In Progress"
-              value={stats.inProgress}
-              color="orange"
-            />
-            <StatCard
-              icon={CheckCircle}
-              label="Completed"
-              value={stats.completed}
-              color="teal"
-            />
-            <StatCard
-              icon={Users}
-              label="Total Applicants"
-              value={stats.totalApplicants}
-              color="indigo"
-            />
-          </div>
-        )}
-
-        {/* Available Gigs Section */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-2xl font-bold text-gray-900">Available Gigs</h2>
-            <Link
-              to="/gigs"
-              className="text-blue-600 hover:text-blue-700 font-medium"
-            >
-              View All →
-            </Link>
-          </div>
-          {gigs.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
-              <Briefcase className="w-20 h-20 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">No Gigs Available</h3>
-              <p className="text-gray-600">Check back later for new services</p>
-            </div>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {gigs.slice(0, 6).map(gig => (
-                <div
-                  key={gig._id}
-                  className="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-xl transition group"
-                >
-                  {gig.thumbnail || gig.images?.[0] ? (
-                    <div className="relative overflow-hidden">
-                      <img
-                        src={gig.thumbnail || gig.images[0]}
-                        alt={gig.title}
-                        className="w-full h-48 object-cover group-hover:scale-110 transition-transform duration-300"
-                      />
-                      <div className="absolute top-3 right-3 px-3 py-1 bg-white rounded-full text-sm font-medium text-gray-900 shadow-md">
-                        {formatCurrency(gig.basePrice)}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="bg-gradient-to-br from-blue-500 to-purple-500 h-48 flex items-center justify-center">
-                      <Briefcase className="w-12 h-12 text-white" />
-                    </div>
-                  )}
-
-                  <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-900 mb-2 line-clamp-2">
-                      {gig.title}
-                    </h3>
-                    <p className="text-gray-600 text-sm mb-4 line-clamp-2">
-                      {gig.description}
-                    </p>
-
-                    <div className="flex items-center gap-4 text-sm text-gray-600 mb-4">
-                      <span className="flex items-center gap-1">
-                        <Eye className="w-4 h-4" />
-                        {gig.stats?.views || 0}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <TrendingUp className="w-4 h-4" />
-                        {gig.stats?.orders || 0}
-                      </span>
-                    </div>
-
-                    <Link
-                      to={`/gig/${gig._id}`}
-                      className="block text-center py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium"
-                    >
-                      View Details
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+      ) : (
+        <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-[104px]" rounded="xl" />
+          ))}
         </div>
+      )}
 
-        {/* My Jobs Section */}
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">My Job Posts</h2>
-          {jobs.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
-              <Briefcase className="w-20 h-20 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">No Jobs Posted Yet</h3>
-              <p className="text-gray-600 mb-6">Post your first job to find talented freelancers</p>
-              <Link
-                to="/post-job"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition font-medium"
-              >
-                <Plus className="w-5 h-5" />
-                Post Your First Job
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {jobs.map(job => (
-                <div key={job._id} className="bg-white rounded-2xl shadow-lg overflow-hidden">
-
+      {/* My Jobs Section */}
+      <section className="mb-10">
+        <SectionHeading title="My Job Posts" count={jobs.length} />
+        {jobs.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<Briefcase size={26} />}
+              title="No Jobs Posted Yet"
+              description="Post your first job to find talented freelancers"
+              action={
+                <Button as={Link} to="/post-job" leftIcon={<Plus className="h-4 w-4" />}>
+                  Post Your First Job
+                </Button>
+              }
+            />
+          </Card>
+        ) : (
+          <div className="space-y-5">
+            {jobs.map(job => {
+              const pending = job.interests?.filter(i => !i.status || i.status === 'pending') || [];
+              return (
+                <Card key={job._id} padding="none" className="overflow-hidden">
                   {/* Job Header */}
-                  <div className="p-6 border-b border-gray-100">
-                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                      <div className="flex-1">
-                        <h3 className="text-2xl font-bold text-gray-900 mb-2">{job.title}</h3>
-                        <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
-                          <span className="flex items-center gap-1">
-                            <Briefcase className="w-4 h-4" />
-                            Budget: {formatCurrency(job.budget)}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-4 h-4" />
-                            Deadline: {formatDate(job.deadline)}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Users className="w-4 h-4" />
-                            {job.interests?.length || 0} Applicants
-                          </span>
-                        </div>
+                  <div className="flex flex-col gap-3 border-b border-line p-5 md:flex-row md:items-start md:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-display text-lg font-semibold text-ink">{job.title}</h3>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
+                        <span className="flex items-center gap-1.5">
+                          <Wallet className="h-4 w-4 text-ink-subtle" />
+                          Budget: <span className="font-semibold text-ink tabular-nums">{formatCurrency(job.budget)}</span>
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="h-4 w-4 text-ink-subtle" />
+                          Deadline: {formatDate(job.deadline)}
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <Users className="h-4 w-4 text-ink-subtle" />
+                          {job.interests?.length || 0} Applicants
+                        </span>
                       </div>
-
-                      <span className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap ${job.status === 'open' ? 'bg-green-100 text-green-700' :
-                          job.status === 'in-progress' ? 'bg-blue-100 text-blue-700' :
-                            job.status === 'completed' ? 'bg-purple-100 text-purple-700' :
-                              'bg-gray-100 text-gray-700'
-                        }`}>
-                        {job.status}
-                      </span>
                     </div>
+                    <Badge variant={jobStatusVariant(job.status)} dot size="md" className="self-start capitalize">
+                      {job.status}
+                    </Badge>
                   </div>
 
                   {/* Applicants */}
-                  <div className="p-6">
+                  <div className="p-5">
                     {job.interests?.filter(i => !i.status || i.status === 'pending')?.length === 0 ? (
-                      <p className="text-center text-gray-500 py-8">No applicants yet</p>
+                      <p className="flex items-center justify-center gap-2 py-6 text-sm text-ink-subtle">
+                        <Users className="h-4 w-4" /> No applicants yet
+                      </p>
                     ) : (
-                      <div className="space-y-3">
-                        <h4 className="font-semibold text-lg text-gray-900 mb-4">
-                          Applicants ({job.interests?.filter(i => !i.status || i.status === 'pending')?.length || 0})
+                      <div>
+                        <h4 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">
+                          Applicants ({pending.length || 0})
                         </h4>
 
-                        {job.interests?.filter(interest => !interest.status || interest.status === 'pending').map(interest => (
-                          <div
-                            key={interest.freelancer._id}
-                            className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition"
-                          >
-                            <div className="flex items-center gap-4">
-                              {interest.freelancer.profile?.avatar ? (
-                                <img
-                                  src={interest.freelancer.profile.avatar}
-                                  alt={interest.freelancer.name}
-                                  className="w-12 h-12 rounded-full object-cover"
+                        <ul className="space-y-2.5">
+                          {job.interests?.filter(interest => !interest.status || interest.status === 'pending').map(interest => (
+                            <li
+                              key={interest.freelancer._id}
+                              className="flex flex-col gap-3 rounded-xl border border-line bg-surface-muted/50 p-3.5 transition-colors hover:bg-surface-muted md:flex-row md:items-center md:justify-between"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <Avatar
+                                  src={interest.freelancer.profile?.avatar}
+                                  name={interest.freelancer.profile?.name || interest.freelancer.name}
+                                  size="lg"
                                 />
-                              ) : (
-                                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold">
-                                  {interest.freelancer.name?.charAt(0) || 'U'}
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-ink">
+                                    {interest.freelancer.profile?.name || interest.freelancer.name || 'Freelancer'}
+                                  </p>
+                                  <p className="truncate text-sm text-ink-muted">
+                                    {interest.freelancer.profile?.skills?.join(', ') || 'No skills listed'}
+                                  </p>
+                                  {interest.freelancer.rating?.average > 0 && (
+                                    <div className="mt-0.5 flex items-center gap-1 text-sm">
+                                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                                      <span className="font-medium text-ink">
+                                        {interest.freelancer.rating.average.toFixed(1)}
+                                      </span>
+                                      <span className="text-ink-subtle">
+                                        ({interest.freelancer.rating.count} reviews)
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-
-                              <div>
-                                <p className="font-semibold text-gray-900">
-                                  {interest.freelancer.profile?.name || interest.freelancer.name || 'Freelancer'}
-                                </p>
-                                <p className="text-sm text-gray-600">
-                                  {interest.freelancer.profile?.skills?.join(', ') || 'No skills listed'}
-                                </p>
-                                {interest.freelancer.rating?.average > 0 && (
-                                  <div className="flex items-center gap-1 mt-1">
-                                    <span className="text-yellow-500">★</span>
-                                    <span className="text-sm font-medium text-gray-700">
-                                      {interest.freelancer.rating.average.toFixed(1)}
-                                    </span>
-                                    <span className="text-sm text-gray-500">
-                                      ({interest.freelancer.rating.count} reviews)
-                                    </span>
-                                  </div>
-                                )}
                               </div>
-                            </div>
 
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => openChat(interest.freelancer._id, interest.freelancer)}
-                                className="flex items-center gap-2 px-4 py-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                                title="Send message"
-                              >
-                                <MessageSquare className="w-4 h-4" />
-                                <span className="hidden sm:inline">Message</span>
-                              </button>
-
-                              <button
-                                onClick={() => hire(job._id, interest.freelancer._id)}
-                                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
-                                title="Hire this freelancer and proceed to payment"
-                              >
-                                <UserCheck className="w-4 h-4" />
-                                <span className="hidden sm:inline">Hire</span>
-                              </button>
-                              <button
-                                onClick={() => rejectApplication(job._id, interest.freelancer._id)}
-                                className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
-                                title="Reject this application"
-                              >
-                                <UserX className="w-4 h-4" />
-                                <span className="hidden sm:inline">Reject</span>
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                              <div className="flex shrink-0 items-center gap-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => openChat(interest.freelancer._id, interest.freelancer)}
+                                  title="Send message"
+                                  leftIcon={<MessageSquare className="h-4 w-4" />}
+                                >
+                                  Message
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  onClick={() => hire(job._id, interest.freelancer._id)}
+                                  title="Hire this freelancer and proceed to payment"
+                                  leftIcon={<UserCheck className="h-4 w-4" />}
+                                >
+                                  Hire
+                                </Button>
+                                <Button
+                                  variant="danger-outline"
+                                  size="sm"
+                                  onClick={() => rejectApplication(job._id, interest.freelancer._id)}
+                                  title="Reject this application"
+                                  leftIcon={<UserX className="h-4 w-4" />}
+                                >
+                                  Reject
+                                </Button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     )}
                   </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Available Gigs Section */}
+      <section>
+        <SectionHeading
+          title="Available Gigs"
+          action={
+            <Button as={Link} to="/gigs" variant="link" size="sm" rightIcon={<ArrowRight className="h-4 w-4" />}>
+              View All
+            </Button>
+          }
+        />
+        {gigs.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<Briefcase size={26} />}
+              title="No Gigs Available"
+              description="Check back later for new services"
+            />
+          </Card>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {gigs.slice(0, 6).map(gig => (
+              <article
+                key={gig._id}
+                className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition-shadow hover:shadow-raised"
+              >
+                <div className="relative aspect-[16/10] overflow-hidden bg-surface-sunken">
+                  {gig.thumbnail || gig.images?.[0] ? (
+                    <img
+                      src={gig.thumbnail || gig.images[0]}
+                      alt={gig.title}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-600 to-brand-800">
+                      <Briefcase className="h-10 w-10 text-white/80" />
+                    </div>
+                  )}
+                  <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-sm font-semibold text-ink shadow-card tabular-nums">
+                    {formatCurrency(gig.basePrice)}
+                  </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
 
-        {/* Apply Job Modal */}
-        {showApplyModal && selectedJob && (
-          <ApplyJobModal
-            job={selectedJob}
-            onClose={() => {
-              setShowApplyModal(false);
-              setSelectedJob(null);
-            }}
-            onSuccess={fetchData}
-          />
-        )}
+                <div className="flex flex-1 flex-col p-5">
+                  <h3 className="line-clamp-2 font-display text-base font-semibold text-ink">
+                    {gig.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-sm text-ink-muted">
+                    {gig.description}
+                  </p>
 
-        {/* Payment Modal */}
-        {showPaymentModal && selectedOrder && (
-          <PaymentModal
-            isOpen={showPaymentModal}
-            order={selectedOrder}
-            onClose={() => {
-              setShowPaymentModal(false);
-              setSelectedOrder(null);
-            }}
-            onSuccess={handlePaymentSuccess}
-            setToast={setToast}
-          />
+                  <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+                    <div className="flex items-center gap-3 text-sm text-ink-muted">
+                      <span className="flex items-center gap-1" title="Views">
+                        <Eye className="h-4 w-4 text-ink-subtle" />
+                        {gig.stats?.views || 0}
+                      </span>
+                      <span className="flex items-center gap-1" title="Orders">
+                        <TrendingUp className="h-4 w-4 text-ink-subtle" />
+                        {gig.stats?.orders || 0}
+                      </span>
+                    </div>
+                    <Button as={Link} to={`/gig/${gig._id}`} variant="outline" size="sm">
+                      View Details
+                    </Button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
         )}
-      </div>
+      </section>
+
+      {/* Apply Job Modal */}
+      {showApplyModal && selectedJob && (
+        <ApplyJobModal
+          job={selectedJob}
+          onClose={() => {
+            setShowApplyModal(false);
+            setSelectedJob(null);
+          }}
+          onSuccess={fetchData}
+        />
+      )}
+
+      {/* Payment Modal */}
+      {showPaymentModal && selectedOrder && (
+        <PaymentModal
+          isOpen={showPaymentModal}
+          order={selectedOrder}
+          onClose={() => {
+            setShowPaymentModal(false);
+            setSelectedOrder(null);
+          }}
+          onSuccess={handlePaymentSuccess}
+          setToast={setToast}
+        />
+      )}
+    </Page>
+  );
+}
+
+function SectionHeading({ title, count, action }) {
+  return (
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-ink">
+        {title}
+        {count > 0 && (
+          <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-xs font-medium text-ink-muted tabular-nums">{count}</span>
+        )}
+      </h2>
+      {action}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const proposalSchema = new mongoose.Schema({
   job: {
@@ -46,5 +47,13 @@ const proposalSchema = new mongoose.Schema({
 // Index for faster queries
 proposalSchema.index({ job: 1, status: 1 });
 proposalSchema.index({ seller: 1 });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+proposalSchema.plugin(encryptedFields, {
+  collection: 'proposals',
+  fields: {
+    coverLetter: 'rsa'
+  }
+});
 
 module.exports = mongoose.model('Proposal', proposalSchema);

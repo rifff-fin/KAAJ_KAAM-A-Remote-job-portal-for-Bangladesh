@@ -10,14 +10,16 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
+      // Same-origin API in development, so the HttpOnly session cookie is first-party.
       '/api': {
-        target: 'http://localhost:8080', // ✅ fixed port
+        target: 'http://localhost:8080',
         changeOrigin: true
       }
     }
   },
   build: {
     outDir: 'dist',
-    sourcemap: true
+    // No source maps in production: they would publish the full client source.
+    sourcemap: false
   }
 });

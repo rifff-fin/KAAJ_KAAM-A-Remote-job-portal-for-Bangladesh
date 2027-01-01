@@ -1,5 +1,6 @@
 // backend/models/Payment.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const paymentSchema = new mongoose.Schema({
   user: {
@@ -30,10 +31,12 @@ const paymentSchema = new mongoose.Schema({
     // For Bank Transfer
     accountNumber: String
   },
+  // HMAC of the one-time code ("<kid>$<hash>"), never the code itself
   otp: {
     type: String,
     required: true
   },
+  otpAttempts: { type: Number, default: 0 },
   otpExpiry: {
     type: Date,
     required: true
@@ -50,5 +53,16 @@ const paymentSchema = new mongoose.Schema({
 // Index for user and status queries
 paymentSchema.index({ user: 1, order: 1, createdAt: -1 });
 paymentSchema.index({ status: 1 });
+
+// CSE447: payment details are identity/financial data → EC-ElGamal, HMAC-tagged.
+paymentSchema.plugin(encryptedFields, {
+  collection: 'payments',
+  fields: {
+    'details.phoneNumber': 'ecg',
+    'details.transactionId': 'ecg',
+    'details.lastFourDigits': 'ecg',
+    'details.accountNumber': 'ecg'
+  }
+});
 
 module.exports = mongoose.model('Payment', paymentSchema);

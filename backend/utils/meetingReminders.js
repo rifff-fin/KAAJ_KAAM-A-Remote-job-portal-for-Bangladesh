@@ -10,12 +10,12 @@ const sendMeetingReminders = async (io) => {
   try {
     const now = new Date();
     
-    // Get upcoming meetings that need reminders
+    // Get upcoming meetings that need reminders (participant ids are enough;
+    // no contact details are loaded). Normal query → title is decrypted.
     const upcomingMeetings = await Meeting.find({
       status: { $in: ['pending', 'accepted'] },
       scheduledDate: { $gte: now }
-    }).populate('participants', 'name email')
-      .populate('createdBy', 'name');
+    });
 
     for (const meeting of upcomingMeetings) {
       const timeUntilMeeting = meeting.scheduledDate - now;
@@ -55,10 +55,11 @@ const sendReminder = async (meeting, timeFrame, io) => {
   const message = `Meeting "${meeting.title}" starts in ${timeFrame}`;
   
   for (const participant of meeting.participants) {
+    const participantId = String((participant && participant._id) || participant);
     try {
       // Create notification
       await Notification.create({
-        recipient: participant._id,
+        recipient: participantId,
         type: 'meeting_reminder',
         title: 'Meeting Reminder',
         message,
@@ -68,7 +69,7 @@ const sendReminder = async (meeting, timeFrame, io) => {
 
       // Emit socket notification
       if (io) {
-        io.to(`user_${participant._id}`).emit('new_notification', {
+        io.to(`user_${participantId}`).emit('new_notification', {
           type: 'meeting_reminder',
           meetingId: meeting._id,
           message,
@@ -76,7 +77,7 @@ const sendReminder = async (meeting, timeFrame, io) => {
         });
       }
     } catch (err) {
-      console.error(`Error sending reminder to user ${participant._id}:`, err);
+      console.error(`Error sending reminder to user ${participantId}:`, err);
     }
   }
 
@@ -96,7 +97,7 @@ const checkMissedMeetings = async () => {
       status: 'accepted',
       scheduledDate: { $gte: oneHourAgo, $lte: now },
       startedAt: null
-    }).populate('participants', 'name');
+    });
 
     for (const meeting of missedMeetings) {
       meeting.status = 'missed';
@@ -109,11 +110,11 @@ const checkMissedMeetings = async () => {
         // Some joined, some didn't
         const joinedUserIds = meeting.joinedUsers.map(ju => ju.user.toString());
         const noShowUsers = meeting.participants.filter(
-          p => !joinedUserIds.includes(p._id.toString())
+          p => !joinedUserIds.includes(String(p._id || p))
         );
         
         if (noShowUsers.length === 1) {
-          meeting.noShowUser = noShowUsers[0]._id;
+          meeting.noShowUser = noShowUsers[0];
         }
         
         await meeting.save();

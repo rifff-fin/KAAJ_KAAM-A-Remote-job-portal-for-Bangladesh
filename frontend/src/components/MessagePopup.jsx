@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MessageSquare, X, Send, Minimize2, Maximize2, Phone, Video, Paperclip, Info, Mail, MapPin, Star, Briefcase, FileText, Presentation, FileSpreadsheet, Table, Archive, Download, Image, Video as VideoIcon, File } from 'lucide-react';
+import { MessageSquare, X, Send, Minimize2, Maximize2, Phone, Video, Paperclip, Info, Mail, MapPin, Star, Briefcase, FileText, Presentation, FileSpreadsheet, Table, Archive, Download, Image, Video as VideoIcon, File, Lock } from 'lucide-react';
 import { socket } from '../socket';
 import API from '../api';
 import { formatDistanceToNow } from 'date-fns';
 import VideoCallModal from './VideoCallModal';
 import { getUser } from '../utils/auth';
+import { Avatar, Badge, Button, EmptyState, EncryptedBadge, IconButton, Spinner, cn } from './ui';
 
 export default function MessagePopup({ conversationId, otherUser, onClose, onMinimize, isMinimized, incomingCall = null }) {
   const [messages, setMessages] = useState([]);
@@ -118,11 +119,9 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
         
         // Prevent duplicate calls
         if (processedCallsRef.current.has(callId)) {
-          console.log('Call already processed, ignoring');
           return;
         }
         
-        console.log('Incoming call in popup:', data);
         processedCallsRef.current.add(callId);
         
         // Only set call if no call is currently displayed
@@ -159,12 +158,10 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
       
       // Prevent duplicate calls
       if (processedCallsRef.current.has(callId)) {
-        console.log('Call from props already processed, ignoring');
         return;
       }
       
       if (!showCallModal) {
-        console.log('Opening call modal from props:', incomingCall);
         processedCallsRef.current.add(callId);
         setCallData(incomingCall);
         setCallType(incomingCall.callType);
@@ -208,7 +205,6 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
         },
       });
 
-      console.log('Message sent successfully:', response.data);
       setMessageText('');
       setAttachments([]);
     } catch (err) {
@@ -229,44 +225,50 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
     setAttachments(prev => prev.filter((_, i) => i !== index));
   };
 
+  const headerBtn = (active) => cn(
+    'rounded-md p-1.5 text-white/90 transition-colors hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white',
+    active && 'bg-white/15 text-white'
+  );
+  const sidePanelClass = 'fixed inset-x-4 top-20 z-[60] flex max-h-[calc(100vh-6rem)] flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-overlay motion-safe:animate-scale-in sm:inset-x-auto sm:right-[26rem] sm:w-80';
+
   if (isMinimized) {
     return (
-      <div className="fixed top-20 right-4 bg-white rounded-xl shadow-2xl w-80 max-w-[calc(100vw-2rem)] z-50">
-        <div className="flex items-center justify-between p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-t-xl cursor-pointer" onClick={onMinimize}>
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <Link to={`/profile/${otherUser?._id}`} target="_blank">
-                <img
-                  src={otherUser?.profile?.avatar || `https://i.pravatar.cc/40?u=${otherUser?.name}`}
-                  alt={otherUser?.name}
-                  className="w-10 h-10 rounded-full border-2 border-white hover:opacity-80 transition"
-                />
-              </Link>
-              <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${otherUserOnline ? 'bg-green-500' : 'bg-gray-400'}`}></span>
-            </div>
-            <div>
+      <div className="fixed right-4 top-20 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl shadow-overlay">
+        <div className="flex cursor-pointer items-center justify-between gap-2 bg-brand-700 p-3 text-white" onClick={onMinimize}>
+          <div className="flex min-w-0 items-center gap-3">
+            <Link to={`/profile/${otherUser?._id}`} target="_blank" className="shrink-0 rounded-full">
+              <Avatar
+                src={otherUser?.profile?.avatar}
+                name={otherUser?.name}
+                alt={otherUser?.name}
+                size="md"
+                status={otherUserOnline ? 'online' : 'offline'}
+                className="ring-2 ring-white/30"
+              />
+            </Link>
+            <div className="min-w-0">
               <Link
                 to={`/profile/${otherUser?._id}`}
                 target="_blank"
-                className="font-semibold text-sm hover:underline"
+                className="block truncate text-sm font-semibold hover:underline"
               >
                 {otherUser?.name}
               </Link>
-              <p className="text-xs opacity-90">{otherUserOnline ? 'Online' : 'Offline'}</p>
+              <p className="text-xs text-brand-100">{otherUserOnline ? 'Online' : 'Offline'}</p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            <button onClick={(e) => { e.stopPropagation(); setShowContactInfo(!showContactInfo); }} className={`hover:bg-white/20 p-1 rounded ${showContactInfo ? 'bg-white/20' : ''}`} title="Contact Info">
-              <Info className="w-4 h-4" />
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button onClick={(e) => { e.stopPropagation(); setShowContactInfo(!showContactInfo); }} className={headerBtn(showContactInfo)} title="Contact Info" aria-label="Contact Info">
+              <Info className="h-4 w-4" />
             </button>
-            <button onClick={(e) => { e.stopPropagation(); setShowMediaPanel(!showMediaPanel); }} className={`hover:bg-white/20 p-1 rounded ${showMediaPanel ? 'bg-white/20' : ''}`} title="Media & Documents">
-              <Image className="w-4 h-4" />
+            <button onClick={(e) => { e.stopPropagation(); setShowMediaPanel(!showMediaPanel); }} className={headerBtn(showMediaPanel)} title="Media & Documents" aria-label="Media & Documents">
+              <Image className="h-4 w-4" />
             </button>
-            <button onClick={(e) => { e.stopPropagation(); onMinimize(); }} className="hover:bg-white/20 p-1 rounded">
-              <Maximize2 className="w-4 h-4" />
+            <button onClick={(e) => { e.stopPropagation(); onMinimize(); }} className={headerBtn(false)} aria-label="Expand chat">
+              <Maximize2 className="h-4 w-4" />
             </button>
-            <button onClick={(e) => { e.stopPropagation(); onClose(); }} className="hover:bg-white/20 p-1 rounded">
-              <X className="w-4 h-4" />
+            <button onClick={(e) => { e.stopPropagation(); onClose(); }} className={headerBtn(false)} aria-label="Close chat">
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -276,76 +278,83 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
 
   return (
     <>
-      <div className="fixed top-20 right-4 bg-white rounded-xl shadow-2xl w-96 max-w-[calc(100vw-2rem)] flex flex-col z-50 border border-gray-200" style={{ maxHeight: 'calc(100vh - 6rem)' }}>
+      <div className="fixed right-4 top-20 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-overlay motion-safe:animate-slide-up" style={{ maxHeight: 'calc(100vh - 6rem)' }}>
       {/* Header */}
-      <div className="flex items-center justify-between p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-t-xl flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Link to={`/profile/${otherUser?._id}`} target="_blank">
-              <img
-                src={otherUser?.profile?.avatar || `https://i.pravatar.cc/40?u=${otherUser?.name}`}
-                alt={otherUser?.name}
-                className="w-10 h-10 rounded-full border-2 border-white hover:opacity-80 transition"
-              />
-            </Link>
-            <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${otherUserOnline ? 'bg-green-500' : 'bg-gray-400'}`}></span>
-          </div>
-          <div>
+      <div className="flex shrink-0 items-center justify-between gap-2 bg-brand-700 p-3 text-white">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link to={`/profile/${otherUser?._id}`} target="_blank" className="shrink-0 rounded-full">
+            <Avatar
+              src={otherUser?.profile?.avatar}
+              name={otherUser?.name}
+              alt={otherUser?.name}
+              size="md"
+              status={otherUserOnline ? 'online' : 'offline'}
+              className="ring-2 ring-white/30"
+            />
+          </Link>
+          <div className="min-w-0">
             <Link
               to={`/profile/${otherUser?._id}`}
               target="_blank"
-              className="font-semibold text-sm hover:underline"
+              className="block truncate text-sm font-semibold hover:underline"
             >
               {otherUser?.name}
             </Link>
-            <p className="text-xs opacity-90">{otherUserOnline ? 'Online' : 'Offline'}</p>
+            <p className="flex items-center gap-1 text-xs text-brand-100">
+              {otherUserOnline ? 'Online' : 'Offline'}
+              <span aria-hidden="true">·</span>
+              <Lock className="h-3 w-3" /> Encrypted
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          <button onClick={() => setShowContactInfo(!showContactInfo)} className={`hover:bg-white/20 p-1 rounded transition ${showContactInfo ? 'bg-white/20' : ''}`} title="Contact Info">
-            <Info className="w-4 h-4" />
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button onClick={() => setShowContactInfo(!showContactInfo)} className={headerBtn(showContactInfo)} title="Contact Info" aria-label="Contact Info">
+            <Info className="h-4 w-4" />
           </button>
-          <button onClick={() => setShowMediaPanel(!showMediaPanel)} className={`hover:bg-white/20 p-1 rounded transition ${showMediaPanel ? 'bg-white/20' : ''}`} title="Media & Documents">
-            <Image className="w-4 h-4" />
+          <button onClick={() => setShowMediaPanel(!showMediaPanel)} className={headerBtn(showMediaPanel)} title="Media & Documents" aria-label="Media & Documents">
+            <Image className="h-4 w-4" />
           </button>
-          <button onClick={onMinimize} className="hover:bg-white/20 p-1 rounded transition">
-            <Minimize2 className="w-4 h-4" />
+          <button onClick={onMinimize} className={headerBtn(false)} aria-label="Minimise chat">
+            <Minimize2 className="h-4 w-4" />
           </button>
-          <button onClick={onClose} className="hover:bg-white/20 p-1 rounded transition">
-            <X className="w-4 h-4" />
+          <button onClick={onClose} className={headerBtn(false)} aria-label="Close chat">
+            <X className="h-4 w-4" />
           </button>
         </div>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 bg-gray-50">
+      <div className="scrollbar-thin min-h-[16rem] flex-1 overflow-y-auto bg-surface-muted p-4">
         {loading ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <div className="flex h-full items-center justify-center py-10">
+            <Spinner />
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-gray-500">
-            <MessageSquare className="w-12 h-12 mb-2 opacity-50" />
-            <p className="text-sm">No messages yet</p>
-            <p className="text-xs">Start the conversation!</p>
+          <div className="flex h-full flex-col items-center justify-center gap-1 py-10 text-center">
+            <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100">
+              <MessageSquare className="h-5 w-5" />
+            </span>
+            <p className="text-sm font-medium text-ink">No messages yet</p>
+            <p className="text-xs text-ink-subtle">Start the conversation!</p>
           </div>
         ) : (
           <>
             {messages.map((msg, idx) => (
               <div
                 key={msg._id || idx}
-                className={`flex mb-3 ${msg.sender?._id === user.id ? 'justify-end' : 'justify-start'}`}
+                className={cn('mb-3 flex items-end gap-2', msg.sender?._id === user.id ? 'justify-end' : 'justify-start')}
               >
                 {msg.sender?._id !== user.id && (
-                  <Link to={`/profile/${msg.sender?._id}`} target="_blank">
-                    <img
-                      src={msg.sender?.profile?.avatar || `https://i.pravatar.cc/32?u=${msg.sender?.name}`}
+                  <Link to={`/profile/${msg.sender?._id}`} target="_blank" className="mb-5 shrink-0 rounded-full">
+                    <Avatar
+                      src={msg.sender?.profile?.avatar}
+                      name={msg.sender?.name || 'User'}
                       alt={msg.sender?.name || 'User'}
-                      className="w-8 h-8 rounded-full mr-2 flex-shrink-0 hover:opacity-80 transition"
+                      size="sm"
                     />
                   </Link>
                 )}
-                <div className={`max-w-[70%]`}>
+                <div className={cn('flex max-w-[75%] flex-col', msg.sender?._id === user.id ? 'items-end' : 'items-start')}>
                   {msg.attachments && msg.attachments.length > 0 && (
                     <div className="mb-1 space-y-1">
                       {msg.attachments.map((att, idx) => (
@@ -355,35 +364,36 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
                               href={att.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block rounded-lg overflow-hidden hover:opacity-90 transition"
+                              className="block overflow-hidden rounded-xl ring-1 ring-line transition-opacity hover:opacity-90"
                             >
                               <img
                                 src={att.url}
                                 alt={att.name}
-                                className="max-w-[200px] max-h-48 rounded-lg object-cover"
+                                className="max-h-48 max-w-[200px] object-cover"
                               />
                             </a>
                           ) : att.type === 'video' ? (
                             <video
                               src={att.url}
                               controls
-                              className="max-w-[200px] max-h-48 rounded-lg"
+                              className="max-h-48 max-w-[200px] rounded-xl"
                             />
                           ) : (
                             <a
                               href={att.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className={`flex items-center gap-2 px-2 py-1 rounded-lg text-xs ${
-                                msg.sender?._id === user.id ? 'bg-blue-500 text-white' : 'bg-white border border-gray-200 text-gray-900'
-                              } hover:opacity-90 transition group`}
+                              className={cn(
+                                'group flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-opacity hover:opacity-90',
+                                msg.sender?._id === user.id ? 'bg-brand-600 text-white' : 'border border-line bg-white text-ink'
+                              )}
                             >
                               {getFileIcon(att.type, 14)}
-                              <div className="flex-1 min-w-0">
-                                <p className="font-medium truncate">{att.name}</p>
-                                {att.size && <p className={`text-[10px] ${msg.sender?._id === user.id ? 'text-blue-100' : 'text-gray-500'}`}>{formatFileSize(att.size)}</p>}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium">{att.name}</p>
+                                {att.size && <p className={cn('text-[10px]', msg.sender?._id === user.id ? 'text-brand-100' : 'text-ink-subtle')}>{formatFileSize(att.size)}</p>}
                               </div>
-                              <Download size={12} className="opacity-0 group-hover:opacity-100 transition" />
+                              <Download size={12} className="opacity-0 transition-opacity group-hover:opacity-100" />
                             </a>
                           )}
                         </div>
@@ -391,23 +401,30 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
                     </div>
                   )}
                   {msg.text && (
-                    <div className={`${msg.sender?._id === user.id ? 'bg-blue-600 text-white' : 'bg-white text-gray-900'} rounded-2xl px-4 py-2 shadow-sm`}>
-                      <p className="text-sm break-words">{msg.text}</p>
+                    <div
+                      className={cn(
+                        'rounded-2xl px-3.5 py-2 text-left',
+                        msg.sender?._id === user.id
+                          ? 'rounded-br-md bg-brand-600 text-white'
+                          : 'rounded-bl-md border border-line bg-white text-ink shadow-card'
+                      )}
+                    >
+                      <p className="whitespace-pre-wrap break-words text-sm">{msg.text}</p>
                     </div>
                   )}
-                  <span className={`text-xs mt-1 block ${msg.sender?._id === user.id ? 'text-blue-100' : 'text-gray-500'}`}>
+                  <span className="mt-1 block px-1 text-[11px] text-ink-subtle">
                     {msg.createdAt && formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true })}
                   </span>
                 </div>
               </div>
             ))}
             {isTyping && (
-              <div className="flex items-center gap-2 mb-3">
-                <div className="bg-white rounded-2xl px-4 py-3 shadow-sm">
+              <div className="mb-3 flex items-center gap-2">
+                <div className="rounded-2xl rounded-bl-md border border-line bg-white px-4 py-3 shadow-card">
                   <div className="flex gap-1">
-                    <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                    <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                    <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-ink-subtle" style={{ animationDelay: '0ms' }}></span>
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-ink-subtle" style={{ animationDelay: '150ms' }}></span>
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-ink-subtle" style={{ animationDelay: '300ms' }}></span>
                   </div>
                 </div>
               </div>
@@ -418,31 +435,32 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
       </div>
 
       {/* Input */}
-      <div className="p-4 bg-white border-t border-gray-200 rounded-b-xl">
+      <div className="shrink-0 border-t border-line bg-white p-3">
         {attachments.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1">
+          <div className="mb-2 flex flex-wrap gap-1.5">
             {attachments.map((file, idx) => (
-              <div key={idx} className="flex items-center gap-1 bg-gray-100 px-2 py-1 rounded text-xs">
-                <span className="truncate max-w-[80px]">{file.name}</span>
-                <button onClick={() => removeAttachment(idx)} className="text-red-500">
-                  <X className="w-3 h-3" />
+              <div key={idx} className="flex items-center gap-1 rounded-md border border-line bg-surface-muted py-0.5 pl-2 pr-0.5 text-xs text-ink">
+                <span className="max-w-[90px] truncate">{file.name}</span>
+                <button onClick={() => removeAttachment(idx)} className="rounded p-0.5 text-ink-subtle hover:bg-accent-50 hover:text-accent-700" aria-label={`Remove ${file.name}`}>
+                  <X className="h-3 w-3" />
                 </button>
               </div>
             ))}
           </div>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <button
             onClick={() => {
               setCallType('audio');
               setCallData(null);
               setShowCallModal(true);
             }}
-            className="p-2 text-gray-600 hover:bg-gray-100 rounded-full transition"
+            className="rounded-full p-2 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             title="Voice Call"
+            aria-label="Voice Call"
             disabled={sending}
           >
-            <Phone className="w-4 h-4" />
+            <Phone className="h-4 w-4" />
           </button>
           <button
             onClick={() => {
@@ -450,11 +468,12 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
               setCallData(null);
               setShowCallModal(true);
             }}
-            className="p-2 text-gray-600 hover:bg-gray-100 rounded-full transition"
+            className="rounded-full p-2 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             title="Video Call"
+            aria-label="Video Call"
             disabled={sending}
           >
-            <Video className="w-4 h-4" />
+            <Video className="h-4 w-4" />
           </button>
           <input
             ref={fileInputRef}
@@ -466,11 +485,12 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="p-2 text-gray-600 hover:bg-gray-100 rounded-full transition"
+            className="rounded-full p-2 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             title="Attach file"
+            aria-label="Attach file"
             disabled={sending}
           >
-            <Paperclip className="w-4 h-4" />
+            <Paperclip className="h-4 w-4" />
           </button>
           <input
             type="text"
@@ -478,15 +498,17 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
             onChange={handleTyping}
             onKeyPress={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
             placeholder="Type a message..."
-            className="flex-1 px-3 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+            aria-label="Message"
+            className="h-9 min-w-0 flex-1 rounded-full border border-line-strong bg-surface-muted px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100"
             disabled={sending}
           />
           <button
             onClick={sendMessage}
             disabled={(!messageText.trim() && attachments.length === 0) || sending}
-            className="p-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            aria-label="Send message"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-line-strong"
           >
-            <Send className="w-4 h-4" />
+            <Send className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -499,7 +521,6 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
             isIncoming={!!callData}
             incomingOffer={callData?.offer}
             onClose={() => {
-              console.log('Closing call modal');
               setShowCallModal(false);
               setCallData(null);
               setCallType(null);
@@ -511,23 +532,20 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
 
       {/* Media & Documents Panel */}
       {showMediaPanel && (
-        <div className="fixed top-20 right-[calc(1rem+24rem+1rem)] bg-white rounded-xl shadow-2xl w-80 max-w-[calc(100vw-26rem)] max-h-[calc(100vh-6rem)] overflow-y-auto z-50 border border-gray-200">
-          <div className="p-5">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-gray-900">Media & Documents</h3>
-              <button
-                onClick={() => setShowMediaPanel(false)}
-                className="p-1 hover:bg-gray-100 rounded-lg transition"
-              >
-                <X size={20} className="text-gray-600" />
-              </button>
-            </div>
+        <aside className={sidePanelClass} aria-label="Media and documents">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h3 className="font-display text-base font-semibold text-ink">Media & Documents</h3>
+            <IconButton label="Close panel" size="sm" onClick={() => setShowMediaPanel(false)}>
+              <X size={18} />
+            </IconButton>
+          </div>
 
+          <div className="scrollbar-thin flex-1 overflow-y-auto p-5">
             {/* Media Section */}
             {mediaItems.length > 0 && (
               <div className="mb-6">
-                <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                  <Image size={16} />
+                <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  <Image size={14} />
                   Media ({mediaItems.length})
                 </h4>
                 <div className="grid grid-cols-3 gap-2">
@@ -537,13 +555,13 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="aspect-square rounded-lg overflow-hidden hover:opacity-80 transition bg-gray-100"
+                      className="aspect-square overflow-hidden rounded-lg bg-surface-sunken ring-1 ring-line transition-opacity hover:opacity-80"
                     >
                       {item.type === 'image' ? (
-                        <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
+                        <img src={item.url} alt={item.name} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gray-200">
-                          <VideoIcon size={24} className="text-gray-600" />
+                        <div className="flex h-full w-full items-center justify-center">
+                          <VideoIcon size={22} className="text-ink-subtle" />
                         </div>
                       )}
                     </a>
@@ -555,8 +573,8 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
             {/* Documents Section */}
             {documentItems.length > 0 && (
               <div>
-                <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                  <File size={16} />
+                <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  <File size={14} />
                   Documents ({documentItems.length})
                 </h4>
                 <div className="space-y-2">
@@ -566,14 +584,14 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition group"
+                      className="group flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:bg-surface-muted"
                     >
                       {getFileIcon(item.type, 20)}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
-                        <p className="text-xs text-gray-500">{formatFileSize(item.size)}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{item.name}</p>
+                        <p className="text-xs text-ink-subtle">{formatFileSize(item.size)}</p>
                       </div>
-                      <Download size={16} className="text-gray-400 opacity-0 group-hover:opacity-100 transition" />
+                      <Download size={16} className="text-ink-subtle opacity-0 transition-opacity group-hover:opacity-100" />
                     </a>
                   ))}
                 </div>
@@ -581,41 +599,37 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
             )}
 
             {mediaItems.length === 0 && documentItems.length === 0 && (
-              <div className="text-center py-12">
-                <Image size={48} className="mx-auto text-gray-300 mb-3" />
-                <p className="text-sm text-gray-500">No media or documents yet</p>
-              </div>
+              <EmptyState icon={<Image size={24} />} title="No media or documents yet" />
             )}
           </div>
-        </div>
+        </aside>
       )}
 
       {/* Contact Info Modal */}
       {showContactInfo && otherUser && !showMediaPanel && (
-        <div className="fixed top-20 right-[calc(1rem+24rem+1rem)] bg-white rounded-xl shadow-2xl w-80 max-w-[calc(100vw-26rem)] max-h-[calc(100vh-6rem)] overflow-y-auto z-50 border border-gray-200">
-          <div className="p-5">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-gray-900">Contact Info</h3>
-              <button
-                onClick={() => setShowContactInfo(false)}
-                className="p-1 hover:bg-gray-100 rounded-lg transition"
-              >
-                <X size={20} className="text-gray-600" />
-              </button>
-            </div>
+        <aside className={sidePanelClass} aria-label="Contact info">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h3 className="font-display text-base font-semibold text-ink">Contact Info</h3>
+            <IconButton label="Close panel" size="sm" onClick={() => setShowContactInfo(false)}>
+              <X size={18} />
+            </IconButton>
+          </div>
 
-            <div className="text-center mb-6">
+          <div className="scrollbar-thin flex-1 overflow-y-auto p-5">
+            <div className="mb-6 text-center">
               <button
                 onClick={() => {
                   navigate(`/profile/${otherUser._id}`);
                   onClose();
                 }}
-                className="inline-block hover:opacity-80 transition"
+                className="mx-auto mb-3 block rounded-full transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
-                <img
-                  src={otherUser?.profile?.avatar || `https://i.pravatar.cc/96?u=${otherUser?.name}`}
-                  className="w-20 h-20 rounded-full object-cover mx-auto mb-3 border-4 border-gray-100"
+                <Avatar
+                  src={otherUser?.profile?.avatar}
+                  name={otherUser?.name}
                   alt={otherUser?.name}
+                  size="xl"
+                  className="ring-4 ring-surface-muted"
                 />
               </button>
               <button
@@ -623,42 +637,42 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
                   navigate(`/profile/${otherUser._id}`);
                   onClose();
                 }}
-                className="font-bold text-lg text-gray-900 hover:text-blue-600 transition block"
+                className="block w-full font-display text-lg font-semibold text-ink transition-colors hover:text-brand-700"
               >
                 {otherUser?.name}
               </button>
               {otherUser?.profile?.bio && (
-                <p className="text-sm text-gray-600 mt-2">{otherUser.profile.bio}</p>
+                <p className="mt-2 text-sm text-ink-muted">{otherUser.profile.bio}</p>
               )}
             </div>
 
             <div className="space-y-4">
               {otherUser?.email && (
                 <div className="flex items-start gap-3">
-                  <Mail className="w-5 h-5 text-gray-400 mt-0.5" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-gray-500 font-medium">Email</p>
-                    <p className="text-sm text-gray-900 break-words">{otherUser.email}</p>
+                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-ink-subtle">Email</p>
+                    <p className="break-words text-sm text-ink">{otherUser.email}</p>
                   </div>
                 </div>
               )}
 
               {otherUser?.profile?.location && (
                 <div className="flex items-start gap-3">
-                  <MapPin className="w-5 h-5 text-gray-400 mt-0.5" />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
                   <div>
-                    <p className="text-xs text-gray-500 font-medium">Location</p>
-                    <p className="text-sm text-gray-900">{otherUser.profile.location}</p>
+                    <p className="text-xs font-medium text-ink-subtle">Location</p>
+                    <p className="text-sm text-ink">{otherUser.profile.location}</p>
                   </div>
                 </div>
               )}
 
               {otherUser?.rating?.average > 0 && (
                 <div className="flex items-start gap-3">
-                  <Star className="w-5 h-5 text-yellow-500 mt-0.5 fill-current" />
+                  <Star className="mt-0.5 h-4 w-4 shrink-0 fill-amber-400 text-amber-400" />
                   <div>
-                    <p className="text-xs text-gray-500 font-medium">Rating</p>
-                    <p className="text-sm text-gray-900">
+                    <p className="text-xs font-medium text-ink-subtle">Rating</p>
+                    <p className="text-sm text-ink">
                       {otherUser.rating.average.toFixed(1)} ({otherUser.rating.count} reviews)
                     </p>
                   </div>
@@ -667,34 +681,36 @@ export default function MessagePopup({ conversationId, otherUser, onClose, onMin
 
               {otherUser?.profile?.skills && otherUser.profile.skills.length > 0 && (
                 <div className="flex items-start gap-3">
-                  <Briefcase className="w-5 h-5 text-gray-400 mt-0.5" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-gray-500 font-medium mb-2">Skills</p>
-                    <div className="flex flex-wrap gap-1">
+                  <Briefcase className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
+                  <div className="min-w-0 flex-1">
+                    <p className="mb-2 text-xs font-medium text-ink-subtle">Skills</p>
+                    <div className="flex flex-wrap gap-1.5">
                       {otherUser.profile.skills.slice(0, 5).map((skill, idx) => (
-                        <span key={idx} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-md">
-                          {skill}
-                        </span>
+                        <Badge key={idx} variant="brand">{skill}</Badge>
                       ))}
                     </div>
                   </div>
                 </div>
               )}
+
+              {(otherUser?.email || otherUser?.profile?.location) && (
+                <EncryptedBadge label="Contact details encrypted" />
+              )}
             </div>
 
             <div className="mt-6">
-              <button
+              <Button
+                fullWidth
                 onClick={() => {
                   navigate(`/profile/${otherUser._id}`);
                   onClose();
                 }}
-                className="w-full py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium"
               >
                 View Full Profile
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
+        </aside>
       )}
     </>
   );

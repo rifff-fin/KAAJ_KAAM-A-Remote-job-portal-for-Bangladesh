@@ -1,7 +1,8 @@
 // frontend/src/components/PaymentModal.jsx
 import React, { useState } from 'react';
-import { X, CreditCard, Smartphone, DollarSign } from 'lucide-react';
+import { CreditCard, Smartphone, Building2, Wallet, ShieldCheck, ArrowLeft, Lock } from 'lucide-react';
 import API from '../api';
+import { Alert, Badge, Button, Input, Modal } from './ui';
 
 export default function PaymentModal({ isOpen, onClose, onSuccess, order, setToast }) {
   const [step, setStep] = useState(1); // 1: Payment Method, 2: Payment Details, 3: OTP
@@ -141,211 +142,171 @@ export default function PaymentModal({ isOpen, onClose, onSuccess, order, setToa
 
   if (!isOpen || !order) return null;
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-            <CreditCard className="w-7 h-7 text-blue-600" />
-            Payment
-          </h2>
-          <button onClick={handleClose} className="p-2 hover:bg-gray-100 rounded-full transition">
-            <X className="w-6 h-6 text-gray-500" />
-          </button>
-        </div>
+  const methodIcons = { bkash: Smartphone, nagad: Smartphone, card: CreditCard, bank: Building2 };
+  const selectedMethod = paymentMethods.find((pm) => pm.id === method);
 
+  return (
+    <Modal open onClose={handleClose} title="Secure payment" size="md">
+      <div className="space-y-5">
         {/* Order Summary */}
-        <div className="p-6 bg-blue-50 border-b border-blue-100">
-          <p className="text-sm text-gray-600 mb-1">Order</p>
-          <p className="font-semibold text-gray-900 mb-2">{order.title}</p>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">Amount to Pay</span>
-            <span className="text-2xl font-bold text-blue-600">৳{order.price}</span>
+        <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-brand-700">Order</p>
+          <p className="mt-0.5 font-semibold text-ink">{order.title}</p>
+          <div className="mt-3 flex items-end justify-between gap-3 border-t border-brand-100 pt-3">
+            <span className="text-sm text-ink-muted">Amount to pay</span>
+            <span className="font-display text-2xl font-bold text-brand-700 tabular-nums">৳{order.price}</span>
           </div>
         </div>
 
         {/* Error Message */}
-        {error && (
-          <div className="mx-6 mt-4 bg-red-50 border border-red-200 rounded-lg p-3">
-            <p className="text-sm text-red-600">{error}</p>
-          </div>
-        )}
+        {error && <Alert variant="error">{error}</Alert>}
 
         {/* Step 1: Select Payment Method */}
         {step === 1 && (
-          <div className="p-6">
-            <p className="text-sm font-medium text-gray-700 mb-3">Select Payment Method</p>
-            <div className="space-y-3">
-              {paymentMethods.map((pm) => (
-                <button
-                  key={pm.id}
-                  onClick={() => handleMethodSelect(pm.id)}
-                  className="w-full p-4 border-2 border-gray-200 rounded-xl hover:border-blue-500 hover:shadow-md transition flex items-center gap-3"
-                >
-                  <div className={`${pm.color} w-12 h-12 rounded-lg flex items-center justify-center text-2xl`}>
-                    {pm.icon}
-                  </div>
-                  <span className="font-semibold text-gray-800">{pm.name}</span>
-                </button>
-              ))}
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-ink">Select payment method</p>
+            <div className="grid grid-cols-2 gap-3">
+              {paymentMethods.map((pm) => {
+                const Icon = methodIcons[pm.id] || Wallet;
+                return (
+                  <button
+                    key={pm.id}
+                    onClick={() => handleMethodSelect(pm.id)}
+                    className="group flex flex-col items-center gap-2 rounded-xl border border-line bg-white p-4 text-center transition-all hover:border-brand-400 hover:bg-brand-50/50 hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  >
+                    <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface-muted text-brand-700 ring-1 ring-inset ring-line transition-colors group-hover:bg-brand-600 group-hover:text-white group-hover:ring-brand-600">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span className="text-sm font-semibold text-ink">{pm.name}</span>
+                  </button>
+                );
+              })}
             </div>
+            <p className="flex items-center gap-1.5 text-xs text-ink-subtle">
+              <Lock size={12} /> Held in escrow until you approve the delivery. Payment details are stored encrypted.
+            </p>
           </div>
         )}
 
         {/* Step 2: Enter Payment Details */}
         {step === 2 && (
-          <div className="p-6">
-            <button onClick={handleBack} className="text-sm text-gray-600 hover:text-gray-800 mb-4">
-              ← Back
-            </button>
-
-            <div className="mb-4 p-3 bg-blue-50 rounded-lg">
-              <p className="text-xs text-gray-600">Payment via {method.toUpperCase()}</p>
-              <p className="text-xl font-bold text-blue-600">৳{order.price}</p>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <Button variant="link" size="sm" onClick={handleBack} leftIcon={<ArrowLeft size={14} />}>
+                Back
+              </Button>
+              <Badge variant="brand">Payment via {selectedMethod?.name || method.toUpperCase()}</Badge>
             </div>
 
-            <div className="space-y-4">
-              {(method === 'bkash' || method === 'nagad') && (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Phone Number
-                    </label>
-                    <input
-                      type="tel"
-                      value={details.phoneNumber || ''}
-                      onChange={(e) => setDetails({ ...details, phoneNumber: e.target.value })}
-                      placeholder="01XXXXXXXXX"
-                      maxLength="11"
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Transaction ID
-                    </label>
-                    <input
-                      type="text"
-                      value={details.transactionId || ''}
-                      onChange={(e) => setDetails({ ...details, transactionId: e.target.value })}
-                      placeholder="Enter transaction ID"
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </>
-              )}
+            {(method === 'bkash' || method === 'nagad') && (
+              <>
+                <Input
+                  label="Phone number"
+                  type="tel"
+                  value={details.phoneNumber || ''}
+                  onChange={(e) => setDetails({ ...details, phoneNumber: e.target.value })}
+                  placeholder="01XXXXXXXXX"
+                  maxLength="11"
+                  leftIcon={<Smartphone size={16} />}
+                />
+                <Input
+                  label="Transaction ID"
+                  type="text"
+                  value={details.transactionId || ''}
+                  onChange={(e) => setDetails({ ...details, transactionId: e.target.value })}
+                  placeholder="Enter transaction ID"
+                />
+              </>
+            )}
 
-              {method === 'card' && (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Last 4 Digits of Card
-                    </label>
-                    <input
-                      type="text"
-                      value={details.lastFourDigits || ''}
-                      onChange={(e) => setDetails({ ...details, lastFourDigits: e.target.value })}
-                      placeholder="1234"
-                      maxLength="4"
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Transaction ID
-                    </label>
-                    <input
-                      type="text"
-                      value={details.transactionId || ''}
-                      onChange={(e) => setDetails({ ...details, transactionId: e.target.value })}
-                      placeholder="Enter transaction ID"
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </>
-              )}
+            {method === 'card' && (
+              <>
+                <Input
+                  label="Last 4 digits of card"
+                  type="text"
+                  value={details.lastFourDigits || ''}
+                  onChange={(e) => setDetails({ ...details, lastFourDigits: e.target.value })}
+                  placeholder="1234"
+                  maxLength="4"
+                  leftIcon={<CreditCard size={16} />}
+                />
+                <Input
+                  label="Transaction ID"
+                  type="text"
+                  value={details.transactionId || ''}
+                  onChange={(e) => setDetails({ ...details, transactionId: e.target.value })}
+                  placeholder="Enter transaction ID"
+                />
+              </>
+            )}
 
-              {method === 'bank' && (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Account Number
-                    </label>
-                    <input
-                      type="text"
-                      value={details.accountNumber || ''}
-                      onChange={(e) => setDetails({ ...details, accountNumber: e.target.value })}
-                      placeholder="Enter account number"
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Transaction ID
-                    </label>
-                    <input
-                      type="text"
-                      value={details.transactionId || ''}
-                      onChange={(e) => setDetails({ ...details, transactionId: e.target.value })}
-                      placeholder="Enter transaction ID"
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
+            {method === 'bank' && (
+              <>
+                <Input
+                  label="Account number"
+                  type="text"
+                  value={details.accountNumber || ''}
+                  onChange={(e) => setDetails({ ...details, accountNumber: e.target.value })}
+                  placeholder="Enter account number"
+                  leftIcon={<Building2 size={16} />}
+                />
+                <Input
+                  label="Transaction ID"
+                  type="text"
+                  value={details.transactionId || ''}
+                  onChange={(e) => setDetails({ ...details, transactionId: e.target.value })}
+                  placeholder="Enter transaction ID"
+                />
+              </>
+            )}
 
-            <button
-              onClick={handleSubmitDetails}
-              disabled={loading}
-              className="w-full mt-6 bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition disabled:opacity-50"
-            >
+            <Button onClick={handleSubmitDetails} disabled={loading} loading={loading} fullWidth size="lg">
               {loading ? 'Processing...' : 'Continue to OTP'}
-            </button>
+            </Button>
           </div>
         )}
 
         {/* Step 3: OTP Verification */}
         {step === 3 && (
-          <div className="p-6">
-            <div className="text-center mb-6">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Smartphone className="w-8 h-8 text-blue-600" />
-              </div>
-              <h3 className="font-semibold text-gray-800 mb-2">Enter OTP</h3>
-              <p className="text-sm text-gray-600">
+          <div className="space-y-4">
+            <div className="text-center">
+              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100">
+                <ShieldCheck className="h-7 w-7" />
+              </span>
+              <h3 className="font-display text-base font-semibold text-ink">Enter OTP</h3>
+              <p className="mt-1 text-sm text-ink-muted">
                 A 6-digit OTP has been sent to your registered email address
               </p>
             </div>
 
             <input
               type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              aria-label="6-digit OTP"
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Enter 6-digit OTP"
+              placeholder="••••••"
               maxLength="6"
-              className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-center text-2xl tracking-widest focus:ring-2 focus:ring-blue-500 focus:border-transparent mb-6"
+              className="h-14 w-full rounded-xl border border-line-strong bg-white px-4 text-center font-mono text-2xl font-bold tracking-[0.5em] text-ink placeholder:text-ink-subtle focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100"
             />
 
-            <button
+            <Button
               onClick={handleVerifyOTP}
               disabled={loading || otp.length !== 6}
-              className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+              loading={loading}
+              fullWidth
+              size="lg"
             >
               {loading ? 'Verifying...' : 'Verify & Complete Payment'}
-            </button>
+            </Button>
 
-            <button
-              onClick={handleBack}
-              disabled={loading}
-              className="w-full mt-3 text-gray-600 hover:text-gray-800 text-sm disabled:opacity-50"
-            >
+            <Button variant="ghost" fullWidth onClick={handleBack} disabled={loading}>
               Back to Payment Details
-            </button>
+            </Button>
           </div>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }

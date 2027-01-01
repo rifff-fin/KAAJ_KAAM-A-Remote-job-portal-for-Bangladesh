@@ -1,5 +1,6 @@
 // backend/models/Deposit.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const depositSchema = new mongoose.Schema({
   user: {
@@ -26,10 +27,12 @@ const depositSchema = new mongoose.Schema({
     // For Bank Transfer
     accountNumber: String
   },
+  // HMAC of the one-time code ("<kid>$<hash>"), never the code itself
   otp: {
     type: String,
     required: true
   },
+  otpAttempts: { type: Number, default: 0 },
   otpExpiry: {
     type: Date,
     required: true
@@ -46,5 +49,16 @@ const depositSchema = new mongoose.Schema({
 // Index for user and status queries
 depositSchema.index({ user: 1, createdAt: -1 });
 depositSchema.index({ status: 1 });
+
+// CSE447: payment details are identity/financial data → EC-ElGamal, HMAC-tagged.
+depositSchema.plugin(encryptedFields, {
+  collection: 'deposits',
+  fields: {
+    'details.phoneNumber': 'ecg',
+    'details.transactionId': 'ecg',
+    'details.lastFourDigits': 'ecg',
+    'details.accountNumber': 'ecg'
+  }
+});
 
 module.exports = mongoose.model('Deposit', depositSchema);

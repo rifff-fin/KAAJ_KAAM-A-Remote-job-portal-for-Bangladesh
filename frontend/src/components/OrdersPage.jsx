@@ -4,13 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import CancelOrderModal from './CancelOrderModal';
 import Toast from './Toast';
-import {
-  FiMessageSquare,
-  FiCheckCircle,
-  FiClock,
-  FiX,
-  FiInfo
-} from 'react-icons/fi';
+import { MessageSquare, CheckCircle2, Clock, XCircle, Info, Package } from 'lucide-react';
+import { Alert, Badge, Button, Card, EmptyState, Page, PageHeader, SkeletonCard, Tabs } from './ui';
 import { formatDistanceToNow } from 'date-fns';
 import DeliveryModal from './DeliveryModal';
 import OrderDetailsModal from './OrderDetailsModal';
@@ -89,8 +84,6 @@ const fetchReviewedOrders = async () => {
         return String(orderId);
       })
     );
-    console.log('Fetched reviews:', reviews);
-    console.log('Reviewed order IDs:', Array.from(reviewedOrderIds));
     setReviewedOrders(reviewedOrderIds);
   } catch (err) {
     console.error('Error fetching reviewed orders:', err);
@@ -212,133 +205,107 @@ const fetchReviewedOrders = async () => {
     }
   };
 
-  const statusStyles = {
-    pending: 'border-yellow-400 text-yellow-600',
-    activated: 'border-blue-400 text-blue-600',
-    in_progress: 'border-blue-500 text-blue-700',
-    delivered: 'border-purple-500 text-purple-600',
-    completed: 'border-green-500 text-green-600',
-    cancelled: 'border-red-500 text-red-600',
-    disputed: 'border-orange-500 text-orange-600'
+  const statusVariant = {
+    pending: 'warning',
+    activated: 'info',
+    in_progress: 'brand',
+    delivered: 'info',
+    completed: 'success',
+    cancelled: 'danger',
+    disputed: 'warning'
   };
 
   const statusIcon = (status) => {
-    if (status === 'completed') return <FiCheckCircle />;
-    if (status === 'pending' || status === 'activated' || status === 'in_progress' || status === 'delivered') return <FiClock />;
-    if (status === 'cancelled') return <FiX />;
+    if (status === 'completed') return <CheckCircle2 size={12} />;
+    if (status === 'pending' || status === 'activated' || status === 'in_progress' || status === 'delivered') return <Clock size={12} />;
+    if (status === 'cancelled') return <XCircle size={12} />;
     return null;
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-gray-500">
-        Loading orders...
-      </div>
-    );
-  }
+  const orderTabs = ['all', 'pending', 'activated', 'in_progress', 'delivered', 'completed', 'cancelled'].map(tab => ({
+    id: tab,
+    label: tab === 'in_progress' ? 'In Progress' : tab.charAt(0).toUpperCase() + tab.slice(1),
+  }));
 
   return (
-    <div className="min-h-screen bg-gray-100 p-5">
-      <div className="max-w-6xl mx-auto">
+    <Page size="md">
+      {/* Toast Notification */}
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
 
-        {/* Toast Notification */}
-        {toast && (
-          <Toast
-            message={toast.message}
-            type={toast.type}
-            onClose={() => setToast(null)}
+      {/* Error Message */}
+      {error && (
+        <Alert variant="error" title="Error" className="mb-6">
+          {error}
+        </Alert>
+      )}
+
+      {/* Header */}
+      <PageHeader
+        eyebrow="Orders"
+        title="My Orders"
+        subtitle={userRole === 'buyer'
+          ? 'Orders you placed'
+          : 'Orders assigned to you'}
+      />
+
+      {/* Tabs */}
+      <Tabs tabs={orderTabs} active={activeTab} onChange={setActiveTab} className="mb-6" />
+
+      {/* Orders */}
+      {loading ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading orders">
+          {[0, 1, 2].map(i => <SkeletonCard key={i} lines={2} />)}
+        </div>
+      ) : orders.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<Package size={26} />}
+            title="No orders yet"
+            description={userRole === 'buyer'
+              ? 'Browse gigs or post a job to get started'
+              : 'Wait for buyers to hire you'}
           />
-        )}
-
-        {/* Error Message */}
-        {error && (
-          <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 flex gap-3">
-            <div className="text-red-600 font-bold">!</div>
-            <div>
-              <p className="font-semibold text-red-800">Error</p>
-              <p className="text-sm text-red-700">{error}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-800">My Orders</h1>
-          <p className="text-sm text-gray-500">
-            {userRole === 'buyer'
-              ? 'Orders you placed'
-              : 'Orders assigned to you'}
-          </p>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex gap-3 overflow-x-auto border-b pb-3 mb-6">
-          {['all', 'pending', 'activated', 'in_progress', 'delivered', 'completed', 'cancelled'].map(tab => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-medium capitalize border-b-2 transition ${
-                activeTab === tab
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-800'
-              }`}
-            >
-              {tab === 'in_progress' ? 'In Progress' : tab}
-            </button>
-          ))}
-        </div>
-
-        {/* Orders */}
-        {orders.length === 0 ? (
-          <div className="bg-white rounded-xl py-16 flex flex-col items-center text-gray-400 gap-3">
-            <FiMessageSquare size={48} />
-            <p className="text-lg font-medium">No orders yet</p>
-            <small>
-              {userRole === 'buyer'
-                ? 'Browse gigs or post a job to get started'
-                : 'Wait for buyers to hire you'}
-            </small>
-          </div>
-        ) : (
+        </Card>
+      ) : (
           <div className="space-y-4">
             {orders.map(order => (
-              <div
+              <article
                 key={order._id}
-                className="bg-white rounded-xl p-5 shadow hover:shadow-lg transition"
+                className="rounded-xl border border-line bg-white p-5 shadow-card transition-shadow hover:shadow-raised"
               >
                 {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between gap-4 mb-4">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="text-lg font-semibold text-gray-800">
+                <div className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-start">
+                  <div className="min-w-0">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-lg font-semibold text-ink">
                         {order.title}
                       </h3>
-                      {order.job && (
-                        <span className="px-2 py-1 bg-purple-100 text-purple-700 text-xs font-medium rounded">
-                          Job
-                        </span>
-                      )}
-                      {order.gig && (
-                        <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-medium rounded">
-                          Gig
-                        </span>
-                      )}
+                      {order.job && <Badge variant="info">Job</Badge>}
+                      {order.gig && <Badge variant="brand">Gig</Badge>}
                     </div>
-                    <p className="text-xs text-gray-400">
+                    <p className="font-mono text-xs text-ink-subtle">
                       Order ID: {order._id.slice(-8)}
                     </p>
                   </div>
 
-                  <div
-                    className={`flex items-center gap-2 px-3 py-2 border-2 rounded-lg text-xs font-semibold uppercase ${statusStyles[order.status]}`}
+                  <Badge
+                    variant={statusVariant[order.status] || 'neutral'}
+                    icon={statusIcon(order.status)}
+                    size="md"
+                    className="self-start uppercase tracking-wide"
                   >
-                    {statusIcon(order.status)}
-                    {order.status}
-                  </div>
+                    {String(order.status).replace('_', ' ')}
+                  </Badge>
                 </div>
 
                 {/* Details */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 border-b pb-4 mb-4">
+                <dl className="mb-4 grid grid-cols-2 gap-4 rounded-lg bg-surface-muted/70 p-4 md:grid-cols-4">
                   <Detail label="Price" value={`৳${order.price}`} />
                   <Detail label="Delivery" value={`${order.deliveryDays} days`} />
                   <Detail
@@ -359,14 +326,14 @@ const fetchReviewedOrders = async () => {
                         : order.buyer?.name || 'Unknown'
                     }
                   />
-                </div>
+                </dl>
 
                 {/* Actions */}
-                <div className="flex flex-col md:flex-row gap-3">
+                <div className="flex flex-wrap gap-2">
                   <ActionButton
                     label="Details"
                     color="purple"
-                    icon={<FiInfo />}
+                    icon={<Info size={16} />}
                     onClick={() => {
                       setSelectedOrder(order);
                       setShowDetailsModal(true);
@@ -375,7 +342,7 @@ const fetchReviewedOrders = async () => {
                   <ActionButton
                     label="Chat"
                     color="blue"
-                    icon={<FiMessageSquare />}
+                    icon={<MessageSquare size={16} />}
                     onClick={() => handleChat(order.conversationId)}
                   />
                  {/* Buyer Hire/Reject for Job Orders (pending status) */}
@@ -483,7 +450,6 @@ const fetchReviewedOrders = async () => {
                     (() => {
                       const orderId = String(order._id);
                       const isReviewed = reviewedOrders.has(orderId);
-                      console.log(`Order ${orderId} reviewed:`, isReviewed);
                       return isReviewed ? (
                         <ActionButton
                           label="Reviewed"
@@ -515,60 +481,59 @@ const fetchReviewedOrders = async () => {
                       />
                     )}
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
 
-        {/* Delivery Modal */}
-        {showDeliveryModal && selectedOrder && (
-          <DeliveryModal
-            order={selectedOrder}
-            onClose={() => {
-              setShowDeliveryModal(false);
-              setSelectedOrder(null);
-            }}
-            onSuccess={fetchOrders}
-          />
-        )}
+      {/* Delivery Modal */}
+      {showDeliveryModal && selectedOrder && (
+        <DeliveryModal
+          order={selectedOrder}
+          onClose={() => {
+            setShowDeliveryModal(false);
+            setSelectedOrder(null);
+          }}
+          onSuccess={fetchOrders}
+        />
+      )}
 
-        {/* Order Details Modal */}
-        {showDetailsModal && selectedOrder && (
-          <OrderDetailsModal
-            order={selectedOrder}
-            onClose={() => {
-              setShowDetailsModal(false);
-              setSelectedOrder(null);
-            }}
-          />
-        )}
+      {/* Order Details Modal */}
+      {showDetailsModal && selectedOrder && (
+        <OrderDetailsModal
+          order={selectedOrder}
+          onClose={() => {
+            setShowDetailsModal(false);
+            setSelectedOrder(null);
+          }}
+        />
+      )}
 
-        {/* Reject Delivery Modal */}
-        {showRejectModal && selectedOrder && (
-          <DeliveryRejectModal
-            order={selectedOrder}
-            onClose={() => {
-              setShowRejectModal(false);
-              setSelectedOrder(null);
-            }}
-            onSuccess={fetchOrders}
-          />
-        )}
+      {/* Reject Delivery Modal */}
+      {showRejectModal && selectedOrder && (
+        <DeliveryRejectModal
+          order={selectedOrder}
+          onClose={() => {
+            setShowRejectModal(false);
+            setSelectedOrder(null);
+          }}
+          onSuccess={fetchOrders}
+        />
+      )}
 
-        {/* Payment Modal */}
-        {showPaymentModal && selectedOrder && (
-          <PaymentModal
-            isOpen={showPaymentModal}
-            order={selectedOrder}
-            onClose={() => {
-              setShowPaymentModal(false);
-              setSelectedOrder(null);
-            }}
-            onSuccess={handlePaymentSuccess}
-            setToast={setToast}
-          />
-        )}
-      </div>
+      {/* Payment Modal */}
+      {showPaymentModal && selectedOrder && (
+        <PaymentModal
+          isOpen={showPaymentModal}
+          order={selectedOrder}
+          onClose={() => {
+            setShowPaymentModal(false);
+            setSelectedOrder(null);
+          }}
+          onSuccess={handlePaymentSuccess}
+          setToast={setToast}
+        />
+      )}
 
       {/* Cancel Order Modal */}
       {selectedOrderToCancel && (
@@ -578,7 +543,7 @@ const fetchReviewedOrders = async () => {
           onConfirm={handleCancelOrder}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -586,30 +551,31 @@ const fetchReviewedOrders = async () => {
 
 function Detail({ label, value }) {
   return (
-    <div>
-      <p className="text-xs uppercase text-gray-400 font-medium">{label}</p>
-      <p className="text-sm font-semibold text-gray-800">{value}</p>
+    <div className="min-w-0">
+      <dt className="text-xs font-medium uppercase tracking-wide text-ink-subtle">{label}</dt>
+      <dd className="mt-0.5 truncate text-sm font-semibold text-ink">{value}</dd>
     </div>
   );
 }
 
 function ActionButton({ label, onClick, color, icon, disabled }) {
-  const styles = {
-    blue: 'bg-blue-500 hover:bg-blue-600 text-white',
-    green: 'bg-green-500 hover:bg-green-600 text-white',
-    purple: 'bg-purple-500 hover:bg-purple-600 text-white',
-    red: 'bg-red-500 hover:bg-red-600 text-white',
-    gray: 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+  const variants = {
+    blue: 'outline',
+    green: 'primary',
+    purple: 'secondary',
+    red: 'danger-outline',
+    gray: 'ghost'
   };
 
   return (
-    <button
+    <Button
+      size="sm"
+      variant={variants[color] || 'outline'}
       onClick={onClick}
       disabled={disabled}
-      className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium transition ${styles[color]} ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
+      leftIcon={icon}
     >
-      {icon}
       {label}
-    </button>
+    </Button>
   );
 }

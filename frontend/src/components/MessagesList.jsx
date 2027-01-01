@@ -3,9 +3,10 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import API from '../api';
 import { socket } from '../socket';
-import { MessageSquare, Search } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus, Search, Lock } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { getUser } from '../utils/auth';
+import { Avatar, Button, Card, EmptyState, Input, LoadingState, Page, PageHeader, cn } from './ui';
 
 export default function MessagesList() {
   const navigate = useNavigate();
@@ -22,13 +23,8 @@ export default function MessagesList() {
     // Check if we have a valid user with an ID
     const currentUser = getUser();
     
-    console.log('MessagesList - User check:', { 
-      hasUser: !!currentUser, 
-      userId: currentUser?.id 
-    });
     
     if (!currentUser || !currentUser.id) {
-      console.log('No valid user found in MessagesList, redirecting to login');
       navigate('/login');
       return;
     }
@@ -68,7 +64,6 @@ export default function MessagesList() {
 
   const fetchConversations = async () => {
     if (fetchingRef.current) {
-      console.log('Already fetching, skipping...');
       return;
     }
     
@@ -76,9 +71,7 @@ export default function MessagesList() {
       fetchingRef.current = true;
       setLoading(true);
       setError(null);
-      console.log('Fetching conversations...');
       const response = await API.get('/chat/conversations?limit=50');
-      console.log('Conversations response:', response.data);
       setConversations(response.data.conversations || []);
     } catch (err) {
       console.error('Error fetching conversations:', err);
@@ -89,7 +82,6 @@ export default function MessagesList() {
       
       // If unauthorized, redirect to login
       if (err.response?.status === 401) {
-        console.log('Unauthorized - redirecting to login');
         navigate('/login');
       }
     } finally {
@@ -147,212 +139,171 @@ export default function MessagesList() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600 text-lg font-medium">Loading conversations...</p>
-        </div>
-      </div>
+      <Page size="md">
+        <LoadingState label="Loading conversations..." />
+      </Page>
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
-        <div className="text-center max-w-md px-4">
-          <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <MessageSquare size={32} className="text-red-500" />
-          </div>
-          <h3 className="text-xl font-semibold text-gray-900 mb-2">Failed to Load Conversations</h3>
-          <p className="text-gray-600 mb-2">{error}</p>
-          <p className="text-xs text-gray-500 mb-6">
-            User ID: {user?.id || 'Not found'}
-          </p>
-          <div className="flex gap-2 justify-center">
-            <button
-              onClick={fetchConversations}
-              className="px-6 py-2.5 bg-blue-500 text-white rounded-lg font-medium hover:bg-blue-600 transition"
-            >
-              Try Again
-            </button>
-            <button
-              onClick={() => navigate('/login')}
-              className="px-6 py-2.5 bg-gray-500 text-white rounded-lg font-medium hover:bg-gray-600 transition"
-            >
-              Re-login
-            </button>
-          </div>
-        </div>
-      </div>
+      <Page size="md">
+        <Card>
+          <EmptyState
+            icon={<MessageSquare size={26} />}
+            title="Failed to Load Conversations"
+            description={error}
+            action={
+              <>
+                <Button onClick={fetchConversations}>Try Again</Button>
+                <Button variant="outline" onClick={() => navigate('/login')}>Re-login</Button>
+              </>
+            }
+          />
+        </Card>
+      </Page>
     );
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between py-4">
-            <h1 className="text-2xl font-bold text-gray-900">Messages</h1>
-            <button
-              onClick={() => navigate('/gigs')}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg font-medium transition-all hover:bg-blue-600 hover:shadow-md active:scale-95"
-            >
-              <MessageSquare size={20} />
-              <span className="hidden sm:inline">New Chat</span>
-            </button>
-          </div>
-        </div>
-      </div>
+    <Page size="md">
+      <PageHeader
+        eyebrow="Inbox"
+        title="Messages"
+        subtitle={
+          <span className="inline-flex items-center gap-1.5">
+            <Lock size={14} className="text-brand-600" /> Messages are stored encrypted at rest
+          </span>
+        }
+        actions={
+          <Button onClick={() => navigate('/gigs')} leftIcon={<MessageSquarePlus size={18} />}>
+            New Chat
+          </Button>
+        }
+      />
 
-      {/* Search Bar */}
-      <div className="bg-white border-b border-gray-200">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-            <input
-              type="text"
-              placeholder="Search conversations..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:bg-white"
-            />
-          </div>
+      <Card padding="none" className="overflow-hidden">
+        {/* Search Bar */}
+        <div className="border-b border-line p-3 sm:p-4">
+          <Input
+            type="text"
+            aria-label="Search conversations"
+            placeholder="Search conversations..."
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            leftIcon={<Search size={16} />}
+          />
         </div>
-      </div>
 
-      {/* Conversations List */}
-      <div className="flex-1 max-w-5xl mx-auto w-full">
-        <div className="bg-white min-h-[calc(100vh-180px)]">
-          {filteredConversations.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] px-4">
-              <div className="text-center">
-                <div className="inline-flex items-center justify-center w-20 h-20 bg-gray-100 rounded-full mb-4">
-                  <MessageSquare size={40} className="text-gray-400" />
-                </div>
-                <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                  {searchTerm ? 'No conversations found' : 'No conversations yet'}
-                </h3>
-                <p className="text-sm text-gray-500 mb-6 max-w-sm">
-                  {searchTerm 
-                    ? 'Try searching with a different name'
-                    : 'Start a conversation by browsing gigs or jobs and connecting with other users'}
-                </p>
-                {!searchTerm && (
-                  <button
-                    onClick={() => navigate('/gigs')}
-                    className="px-6 py-2.5 bg-blue-500 text-white rounded-lg font-medium transition-all hover:bg-blue-600 hover:shadow-md active:scale-95"
-                  >
-                    Browse Gigs
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="divide-y divide-gray-100">
-                {displayedConversations.map(conv => {
+        {/* Conversations List */}
+        {filteredConversations.length === 0 ? (
+          <EmptyState
+            className="py-16"
+            icon={<MessageSquare size={26} />}
+            title={searchTerm ? 'No conversations found' : 'No conversations yet'}
+            description={searchTerm
+              ? 'Try searching with a different name'
+              : 'Start a conversation by browsing gigs or jobs and connecting with other users'}
+            action={!searchTerm && (
+              <Button onClick={() => navigate('/gigs')}>Browse Gigs</Button>
+            )}
+          />
+        ) : (
+          <>
+            <ul className="divide-y divide-line">
+              {displayedConversations.map(conv => {
                 const otherUser = conv.participants.find(p => p._id !== user?.id);
                 if (!otherUser) return null;
-                
+
                 const unreadCount = (conv.unreadCount && conv.unreadCount[user?.id]) || 0;
                 const isUnread = unreadCount > 0;
+                const isActive = onlineUsers.has(otherUser._id) || isUserActive(conv.updatedAt);
 
                 return (
-                  <div
+                  <li
                     key={conv._id}
                     onClick={() => handleConversationClick(conv._id)}
-                    className={`flex items-center gap-4 px-4 sm:px-6 lg:px-8 py-4 cursor-pointer transition-all hover:bg-gray-50 active:bg-gray-100 ${
-                      isUnread ? 'bg-blue-50/50' : ''
-                    }`}
+                    className={cn(
+                      'relative flex cursor-pointer items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-muted active:bg-surface-sunken sm:px-5',
+                      isUnread && 'bg-brand-50/50'
+                    )}
                   >
+                    {isUnread && <span className="absolute inset-y-0 left-0 w-1 bg-brand-600" aria-hidden="true" />}
+
                     {/* Avatar */}
-                    <div className="relative flex-shrink-0">
-                      <Link to={`/profile/${otherUser?._id}`}>
-                        <img
-                          src={
-                            otherUser?.profile?.avatar ||
-                            `https://ui-avatars.com/api/?name=${encodeURIComponent(otherUser?.name || 'User')}&background=3B82F6&color=fff&bold=true`
-                          }
+                    <div className="relative shrink-0">
+                      <Link to={`/profile/${otherUser?._id}`} className="block rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                        <Avatar
+                          src={otherUser?.profile?.avatar}
+                          name={otherUser?.name}
                           alt={otherUser?.name}
-                          className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-sm hover:opacity-80 transition"
+                          size="lg"
+                          status={isActive ? 'online' : undefined}
                         />
                       </Link>
-                      {/* Online/Active indicator */}
-                      {(onlineUsers.has(otherUser._id) || isUserActive(conv.updatedAt)) && (
-                        <span className="absolute bottom-0 right-0 w-4 h-4 bg-green-500 rounded-full border-2 border-white"></span>
-                      )}
                       {/* Unread count badge */}
                       {isUnread && (
-                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-blue-500 text-white text-xs font-bold rounded-full flex items-center justify-center border-2 border-white">
+                        <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent-600 px-1 text-[11px] font-bold text-white ring-2 ring-white">
                           {unreadCount > 9 ? '9+' : unreadCount}
                         </span>
                       )}
                     </div>
 
                     {/* Content */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline justify-between gap-2 mb-1">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-0.5 flex items-baseline justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
                           <Link
                             to={`/profile/${otherUser?._id}`}
-                            className={`text-base font-semibold truncate hover:text-blue-600 transition ${
-                              isUnread ? 'text-gray-900' : 'text-gray-800'
-                            }`}
+                            className={cn(
+                              'truncate text-sm transition-colors hover:text-brand-700 sm:text-base',
+                              isUnread ? 'font-bold text-ink' : 'font-semibold text-ink'
+                            )}
                           >
                             {otherUser?.name}
                           </Link>
-                          {(onlineUsers.has(otherUser._id) || isUserActive(conv.updatedAt)) && (
-                            <span className="text-xs text-green-600 font-medium flex-shrink-0">
+                          {isActive && (
+                            <span className="shrink-0 text-xs font-medium text-emerald-600">
                               Active now
                             </span>
                           )}
                         </div>
                         {!isUserActive(conv.updatedAt) && (
-                          <span className="text-xs text-gray-500 flex-shrink-0">
+                          <span className="shrink-0 text-xs text-ink-subtle">
                             {conv.updatedAt && formatDistanceToNow(new Date(conv.updatedAt), {
                               addSuffix: true
                             })}
                           </span>
                         )}
                       </div>
-                      <p className={`text-sm truncate ${
-                        isUnread ? 'text-gray-700 font-medium' : 'text-gray-600'
-                      }`}>
+                      <p className={cn('truncate text-sm', isUnread ? 'font-medium text-ink' : 'text-ink-muted')}>
                         {conv.lastMessage?.text || 'No messages yet'}
                       </p>
                     </div>
-                  </div>
+                  </li>
                 );
-                })}
+              })}
+            </ul>
+
+            {/* Show More Button */}
+            {hasMore && !showAll && (
+              <div className="border-t border-line p-4 text-center">
+                <Button variant="outline" onClick={() => setShowAll(true)}>
+                  Show All ({filteredConversations.length} conversations)
+                </Button>
               </div>
-              
-              {/* Show More Button */}
-              {hasMore && !showAll && (
-                <div className="p-6 text-center border-t border-gray-100">
-                  <button
-                    onClick={() => setShowAll(true)}
-                    className="px-6 py-2.5 bg-blue-500 text-white rounded-lg font-medium hover:bg-blue-600 transition"
-                  >
-                    Show All ({filteredConversations.length} conversations)
-                  </button>
-                </div>
-              )}
-              
-              {showAll && hasMore && (
-                <div className="p-6 text-center border-t border-gray-100">
-                  <button
-                    onClick={() => setShowAll(false)}
-                    className="px-6 py-2.5 bg-gray-500 text-white rounded-lg font-medium hover:bg-gray-600 transition"
-                  >
-                    Show Less
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+            )}
+
+            {showAll && hasMore && (
+              <div className="border-t border-line p-4 text-center">
+                <Button variant="ghost" onClick={() => setShowAll(false)}>
+                  Show Less
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+    </Page>
   );
 }

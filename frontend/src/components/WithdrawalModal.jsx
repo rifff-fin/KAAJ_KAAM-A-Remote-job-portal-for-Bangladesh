@@ -1,7 +1,8 @@
 // frontend/src/components/WithdrawalModal.jsx
 import React, { useState } from 'react';
-import { X, Wallet, CreditCard, Building2, Smartphone, AlertCircle } from 'lucide-react';
+import { CreditCard, Building2, Smartphone, ShieldCheck, ArrowLeft, Check, Lock } from 'lucide-react';
 import API from '../api';
+import { Alert, Badge, Button, Input, Modal, Select, cn } from './ui';
 
 export default function WithdrawalModal({ balance, onClose, onSuccess }) {
   const [step, setStep] = useState(1); // 1: Method, 2: Details, 3: OTP
@@ -97,65 +98,68 @@ export default function WithdrawalModal({ balance, onClose, onSuccess }) {
       case 'bank':
         return (
           <>
-            <input
+            <Input
+              label="Bank name"
               type="text"
               placeholder="Bank Name"
               value={details.bankName || ''}
               onChange={(e) => setDetails({ ...details, bankName: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400"
               required
             />
-            <input
+            <Input
+              label="Account number"
               type="text"
               placeholder="Account Number"
               value={details.accountNumber || ''}
               onChange={(e) => setDetails({ ...details, accountNumber: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400"
               required
             />
-            <input
+            <Input
+              label="Account holder name"
               type="text"
               placeholder="Account Holder Name"
               value={details.accountHolderName || ''}
               onChange={(e) => setDetails({ ...details, accountHolderName: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400"
               required
             />
-            <input
-              type="text"
-              placeholder="Branch Name"
-              value={details.branchName || ''}
-              onChange={(e) => setDetails({ ...details, branchName: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400"
-            />
-            <input
-              type="text"
-              placeholder="Routing Number (Optional)"
-              value={details.routingNumber || ''}
-              onChange={(e) => setDetails({ ...details, routingNumber: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400"
-            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Branch name"
+                type="text"
+                placeholder="Branch Name"
+                value={details.branchName || ''}
+                onChange={(e) => setDetails({ ...details, branchName: e.target.value })}
+              />
+              <Input
+                label="Routing number"
+                type="text"
+                placeholder="Optional"
+                value={details.routingNumber || ''}
+                onChange={(e) => setDetails({ ...details, routingNumber: e.target.value })}
+              />
+            </div>
           </>
         );
 
       case 'card':
         return (
           <>
-            <input
+            <Input
+              label="Card number"
               type="text"
               placeholder="Card Number"
               maxLength="19"
               value={details.cardNumber || ''}
               onChange={(e) => setDetails({ ...details, cardNumber: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400"
+              leftIcon={<CreditCard size={16} />}
               required
             />
-            <input
+            <Input
+              label="Card holder name"
               type="text"
               placeholder="Card Holder Name"
               value={details.cardHolderName || ''}
               onChange={(e) => setDetails({ ...details, cardHolderName: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400"
               required
             />
           </>
@@ -165,24 +169,25 @@ export default function WithdrawalModal({ balance, onClose, onSuccess }) {
       case 'nagad':
         return (
           <>
-            <input
+            <Input
+              label="Phone number"
               type="tel"
-              placeholder="Phone Number"
+              placeholder="01XXXXXXXXX"
               maxLength="11"
               value={details.phoneNumber || ''}
               onChange={(e) => setDetails({ ...details, phoneNumber: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-400"
+              leftIcon={<Smartphone size={16} />}
               required
             />
-            <select
+            <Select
+              label="Account type"
               value={details.accountType || 'personal'}
               onChange={(e) => setDetails({ ...details, accountType: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-400"
             >
               <option value="personal">Personal</option>
               <option value="agent">Agent</option>
               <option value="merchant">Merchant</option>
-            </select>
+            </Select>
           </>
         );
 
@@ -191,108 +196,124 @@ export default function WithdrawalModal({ balance, onClose, onSuccess }) {
     }
   };
 
+  const selected = methods.find((m) => m.id === method);
+  const stepLabels = ['Method', 'Details', 'Verify'];
+
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="bg-gradient-to-r from-blue-500 to-purple-600 p-6 flex items-center justify-between sticky top-0 z-10">
-          <div className="flex items-center gap-3">
-            <Wallet className="text-white w-8 h-8" />
-            <div>
-              <h2 className="text-xl font-bold text-white">Withdraw Funds</h2>
-              <p className="text-blue-100 text-sm">Available: ৳{balance.toFixed(2)}</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="text-white hover:bg-white/20 p-2 rounded-lg transition">
-            <X className="w-6 h-6" />
-          </button>
-        </div>
+    <Modal
+      open
+      onClose={onClose}
+      title="Withdraw funds"
+      description={`Available: ৳${balance.toFixed(2)}`}
+      size="md"
+    >
+      <div className="space-y-5">
+        {/* Step indicator */}
+        <ol className="flex items-center gap-2" aria-label="Withdrawal steps">
+          {stepLabels.map((label, i) => {
+            const n = i + 1;
+            const done = step > n;
+            const current = step === n;
+            return (
+              <li key={label} className="flex flex-1 items-center gap-2">
+                <span
+                  className={cn(
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                    done && 'bg-brand-600 text-white',
+                    current && 'bg-brand-50 text-brand-700 ring-2 ring-brand-500',
+                    !done && !current && 'bg-surface-sunken text-ink-subtle'
+                  )}
+                  aria-current={current ? 'step' : undefined}
+                >
+                  {done ? <Check size={14} /> : n}
+                </span>
+                <span className={cn('text-xs font-medium', current ? 'text-ink' : 'text-ink-subtle')}>{label}</span>
+                {n < stepLabels.length && <span className="h-px flex-1 bg-line" aria-hidden="true" />}
+              </li>
+            );
+          })}
+        </ol>
 
         {/* Error Message */}
-        {error && (
-          <div className="mx-6 mt-4 bg-red-50 border border-red-200 rounded-lg p-3 flex gap-2">
-            <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-red-700">{error}</p>
-          </div>
-        )}
+        {error && <Alert variant="error">{error}</Alert>}
 
         {/* Step 1: Select Method */}
         {step === 1 && (
-          <div className="p-6 space-y-4">
-            <h3 className="font-semibold text-gray-800 mb-4">Select Withdrawal Method</h3>
-            {methods.map((m) => {
-              const Icon = m.icon;
-              return (
-                <button
-                  key={m.id}
-                  onClick={() => handleMethodSelect(m.id)}
-                  className={`w-full flex items-center gap-4 p-4 border-2 rounded-xl hover:border-${m.color}-500 hover:bg-${m.color}-50 transition-all group`}
-                >
-                  <div className={`w-12 h-12 bg-${m.color}-100 rounded-lg flex items-center justify-center group-hover:bg-${m.color}-500 transition`}>
-                    <Icon className={`w-6 h-6 text-${m.color}-600 group-hover:text-white`} />
-                  </div>
-                  <span className="font-semibold text-gray-800">{m.name}</span>
-                </button>
-              );
-            })}
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-ink">Select withdrawal method</h3>
+            <div className="grid grid-cols-2 gap-3">
+              {methods.map((m) => {
+                const Icon = m.icon;
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => handleMethodSelect(m.id)}
+                    className="group flex flex-col items-center gap-2 rounded-xl border border-line bg-white p-4 text-center transition-all hover:border-brand-400 hover:bg-brand-50/50 hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  >
+                    <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface-muted text-brand-700 ring-1 ring-inset ring-line transition-colors group-hover:bg-brand-600 group-hover:text-white group-hover:ring-brand-600">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span className="text-sm font-semibold text-ink">{m.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="flex items-center gap-1.5 text-xs text-ink-subtle">
+              <Lock size={12} /> Payout details are encrypted before they are stored.
+            </p>
           </div>
         )}
 
         {/* Step 2: Enter Details */}
         {step === 2 && (
-          <form onSubmit={handleDetailsSubmit} className="p-6 space-y-4">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="text-blue-600 hover:text-blue-700 text-sm mb-2"
-            >
-              ← Back to methods
-            </button>
-
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                Amount (৳)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="100"
-                max={balance}
-                placeholder="Enter amount"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 text-lg font-semibold"
-                required
-              />
-              <p className="text-xs text-gray-500 mt-1">Minimum: ৳100</p>
+          <form onSubmit={handleDetailsSubmit} className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={() => setStep(1)}
+                leftIcon={<ArrowLeft size={14} />}
+              >
+                Back to methods
+              </Button>
+              {selected && <Badge variant="brand">{selected.name}</Badge>}
             </div>
 
-            <div className="space-y-3">
-              <label className="block text-sm font-semibold text-gray-700">
-                Payment Details
-              </label>
+            <Input
+              label="Amount (৳)"
+              type="number"
+              step="0.01"
+              min="100"
+              max={balance}
+              placeholder="Enter amount"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="text-lg font-semibold tabular-nums"
+              hint="Minimum: ৳100"
+              required
+            />
+
+            <fieldset className="space-y-3 rounded-xl border border-line bg-surface-muted/50 p-4">
+              <legend className="px-1 text-sm font-semibold text-ink">Payment details</legend>
               {renderDetailsForm()}
-            </div>
+            </fieldset>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white py-3 rounded-lg font-semibold hover:shadow-lg transition disabled:opacity-50"
-            >
+            <Button type="submit" disabled={loading} loading={loading} fullWidth size="lg">
               {loading ? 'Processing...' : 'Continue'}
-            </button>
+            </Button>
           </form>
         )}
 
         {/* Step 3: OTP Verification */}
         {step === 3 && (
-          <form onSubmit={handleOtpSubmit} className="p-6 space-y-4">
-            <div className="text-center mb-6">
-              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Smartphone className="w-8 h-8 text-green-600" />
-              </div>
-              <h3 className="font-semibold text-gray-800 mb-2">Enter OTP</h3>
-              <p className="text-sm text-gray-600">
+          <form onSubmit={handleOtpSubmit} className="space-y-4">
+            <div className="text-center">
+              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100">
+                <ShieldCheck className="h-7 w-7" />
+              </span>
+              <h3 className="font-display text-base font-semibold text-ink">Enter OTP</h3>
+              <p className="mt-1 text-sm text-ink-muted">
                 A 6-digit OTP has been sent to your registered email address
               </p>
             </div>
@@ -300,31 +321,32 @@ export default function WithdrawalModal({ balance, onClose, onSuccess }) {
             <input
               type="text"
               maxLength="6"
-              placeholder="Enter 6-digit OTP"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              aria-label="6-digit OTP"
+              placeholder="••••••"
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-400 text-center text-2xl font-bold tracking-widest"
+              className="h-14 w-full rounded-xl border border-line-strong bg-white px-4 text-center font-mono text-2xl font-bold tracking-[0.5em] text-ink placeholder:text-ink-subtle focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100"
               required
             />
 
-            <button
+            <Button
               type="submit"
               disabled={loading || otp.length !== 6}
-              className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition disabled:opacity-50"
+              loading={loading}
+              fullWidth
+              size="lg"
             >
               {loading ? 'Verifying...' : 'Verify & Withdraw'}
-            </button>
+            </Button>
 
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="w-full text-gray-600 py-2 text-sm hover:text-gray-800"
-            >
+            <Button type="button" variant="ghost" fullWidth onClick={() => setStep(2)}>
               Back to details
-            </button>
+            </Button>
           </form>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }

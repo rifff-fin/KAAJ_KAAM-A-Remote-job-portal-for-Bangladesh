@@ -6,7 +6,7 @@
 // so an XSS bug cannot steal it. This module only keeps, in memory:
 //   - the signed-in user's display data (id, name, role, avatar, ...)
 //   - the CSRF token the server returned with the session
-// Nothing is written to localStorage or sessionStorage. On a page reload the
+// Nothing is written to web storage or JS-readable cookies. On a page reload the
 // AuthProvider calls GET /api/auth/me to fill this store again before any page
 // renders, so getUser() is synchronous and already correct on first render.
 

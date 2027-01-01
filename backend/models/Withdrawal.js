@@ -1,5 +1,6 @@
 // backend/models/Withdrawal.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const withdrawalSchema = new mongoose.Schema({
   user: {
@@ -33,10 +34,12 @@ const withdrawalSchema = new mongoose.Schema({
     phoneNumber: String,
     accountType: String
   },
+  // HMAC of the one-time code ("<kid>$<hash>"), never the code itself
   otp: {
     type: String,
     required: true
   },
+  otpAttempts: { type: Number, default: 0 },
   otpExpiry: {
     type: Date,
     required: true
@@ -56,5 +59,20 @@ const withdrawalSchema = new mongoose.Schema({
 // Index for faster queries
 withdrawalSchema.index({ user: 1, createdAt: -1 });
 withdrawalSchema.index({ status: 1 });
+
+// CSE447: payment details are identity/financial data → EC-ElGamal, HMAC-tagged.
+withdrawalSchema.plugin(encryptedFields, {
+  collection: 'withdrawals',
+  fields: {
+    'details.bankName': 'ecg',
+    'details.accountNumber': 'ecg',
+    'details.accountHolderName': 'ecg',
+    'details.branchName': 'ecg',
+    'details.routingNumber': 'ecg',
+    'details.cardNumber': 'ecg',
+    'details.cardHolderName': 'ecg',
+    'details.phoneNumber': 'ecg'
+  }
+});
 
 module.exports = mongoose.model('Withdrawal', withdrawalSchema);

@@ -1,5 +1,6 @@
 // backend/models/Order.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const orderSchema = new mongoose.Schema({
   buyer: {
@@ -136,5 +137,19 @@ const orderSchema = new mongoose.Schema({
 orderSchema.index({ buyer: 1, status: 1 });
 orderSchema.index({ seller: 1, status: 1 });
 orderSchema.index({ createdAt: -1 });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+orderSchema.plugin(encryptedFields, {
+  collection: 'orders',
+  fields: {
+    title: 'rsa',
+    description: 'rsa',
+    'milestones[].title': 'rsa',
+    'delivery.description': 'rsa',
+    'delivery.notes': 'rsa',
+    'delivery.rejectionReason': 'rsa',
+    'extensionRequests[].reason': 'rsa'
+  }
+});
 
 module.exports = mongoose.model('Order', orderSchema);

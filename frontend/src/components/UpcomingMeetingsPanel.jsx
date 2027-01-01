@@ -112,7 +112,7 @@ export default function UpcomingMeetingsPanel({ show, onClose }) {
                   {/* Participant */}
                   <div className="mb-3 flex items-center gap-2">
                     <Avatar
-                      src={otherParticipant?.profile?.avatar || `https://ui-avatars.com/api/?name=${otherParticipant?.name}&background=006A4E&color=fff`}
+                      src={otherParticipant?.profile?.avatar}
                       name={otherParticipant?.name}
                       size="sm"
                     />

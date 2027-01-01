@@ -28,7 +28,6 @@ export default function MessageManager() {
     };
 
     const handleIncomingCall = (data) => {
-      console.log('Incoming call received in MessageManager:', data);
       // Check if chat is already open for this conversation
       const chatOpen = openChats.find(chat => chat.conversationId === data.conversationId);
       

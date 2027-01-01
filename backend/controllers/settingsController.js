@@ -28,9 +28,16 @@ exports.updateEmailNotifications = async (req, res) => {
       return res.status(400).json({ message: 'emailNotifications field is required' });
     }
 
+    // Only a real boolean is accepted (no objects/operators); 'true'/'false' strings are tolerated.
+    let value;
+    if (typeof emailNotifications === 'boolean') value = emailNotifications;
+    else if (emailNotifications === 'true' || emailNotifications === 'false') value = emailNotifications === 'true';
+    else return res.status(400).json({ message: 'emailNotifications must be true or false' });
+
+    // emailNotifications is a plain (non-encrypted) field: an atomic update is fine
     const user = await User.findByIdAndUpdate(
       req.user.id,
-      { emailNotifications },
+      { $set: { emailNotifications: value } },
       { new: true }
     ).select('emailNotifications');
 

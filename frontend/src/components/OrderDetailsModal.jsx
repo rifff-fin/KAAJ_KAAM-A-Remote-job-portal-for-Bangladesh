@@ -1,6 +1,7 @@
 import React from 'react';
-import { X, Calendar, DollarSign, Package, CheckCircle, Clock, FileText, Link as LinkIcon } from 'lucide-react';
+import { Calendar, Wallet, Package, CheckCircle, Clock, FileText, Link as LinkIcon, Paperclip, Send } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { Badge, Button, Modal } from './ui';
 
 function OrderDetailsModal({ order, onClose }) {
   const formatDate = (date) => {
@@ -19,270 +20,243 @@ function OrderDetailsModal({ order, onClose }) {
     return `৳${amount?.toLocaleString() || 0}`;
   };
 
+  const statusVariant = {
+    pending: 'warning',
+    activated: 'info',
+    in_progress: 'brand',
+    delivered: 'info',
+    completed: 'success',
+  }[order.status] || 'danger';
+
+  const paymentVariant =
+    order.paymentStatus === 'completed' ? 'success' : order.paymentStatus === 'pending' ? 'warning' : 'neutral';
+
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="p-6 border-b sticky top-0 bg-white z-10">
-          <div className="flex justify-between items-center">
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900">Order Details</h2>
-              <p className="text-sm text-gray-600 mt-1">Order ID: {order._id}</p>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600"
-            >
-              <X className="w-6 h-6" />
-            </button>
+    <Modal
+      open
+      onClose={onClose}
+      title="Order details"
+      description={<span className="font-mono text-xs">Order ID: {order._id}</span>}
+      size="lg"
+      footer={
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="space-y-5">
+        {/* Order Info */}
+        <Section icon={<Package className="h-4 w-4" />} title="Order information">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <InfoItem label="Title" value={order.title} />
+            <InfoItem
+              label="Status"
+              value={<Badge variant={statusVariant} dot className="capitalize">{order.status}</Badge>}
+            />
+            <InfoItem label="Buyer" value={order.buyer?.name || 'N/A'} />
+            <InfoItem label="Seller" value={order.seller?.name || 'N/A'} />
+            <InfoItem label="Price" value={formatCurrency(order.price)} />
+            <InfoItem label="Delivery Days" value={`${order.deliveryDays} days`} />
           </div>
-        </div>
+        </Section>
 
-        <div className="p-6 space-y-6">
-          {/* Order Info */}
-          <div className="bg-gray-50 rounded-xl p-4">
-            <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
-              <Package className="w-5 h-5" />
-              Order Information
-            </h3>
-            <div className="grid md:grid-cols-2 gap-4">
-              <InfoItem label="Title" value={order.title} />
-              <InfoItem 
-                label="Status" 
+        {/* Payment Information */}
+        <Section icon={<Wallet className="h-4 w-4" />} title="Payment information">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <InfoItem
+              label="Payment Status"
+              value={<Badge variant={paymentVariant} dot className="capitalize">{order.paymentStatus}</Badge>}
+            />
+            <InfoItem
+              label="Total Amount"
+              value={order.totalAmount ? formatCurrency(order.totalAmount) : 'N/A'}
+            />
+            <InfoItem
+              label="Commission (10%)"
+              value={order.commission ? formatCurrency(order.commission) : 'N/A'}
+            />
+            <InfoItem
+              label="Seller Amount (90%)"
+              value={order.sellerAmount ? formatCurrency(order.sellerAmount) : 'N/A'}
+            />
+            {order.paymentCompletedAt && (
+              <InfoItem
+                label="Payment Cleared At"
                 value={
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                    order.status === 'pending' ? 'bg-yellow-100 text-yellow-700' :
-                    order.status === 'activated' ? 'bg-blue-100 text-blue-700' :
-                    order.status === 'in_progress' ? 'bg-indigo-100 text-indigo-700' :
-                    order.status === 'delivered' ? 'bg-purple-100 text-purple-700' :
-                    order.status === 'completed' ? 'bg-green-100 text-green-700' :
-                    'bg-red-100 text-red-700'
-                  }`}>
-                    {order.status}
-                  </span>
-                } 
+                  <div className="flex items-start gap-2 text-emerald-700">
+                    <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div>
+                      <div className="font-medium">{formatDate(order.paymentCompletedAt)}</div>
+                      <div className="text-xs font-normal text-ink-subtle">
+                        {formatDistanceToNow(new Date(order.paymentCompletedAt), { addSuffix: true })}
+                      </div>
+                    </div>
+                  </div>
+                }
               />
-              <InfoItem label="Buyer" value={order.buyer?.name || 'N/A'} />
-              <InfoItem label="Seller" value={order.seller?.name || 'N/A'} />
-              <InfoItem label="Price" value={formatCurrency(order.price)} />
-              <InfoItem label="Delivery Days" value={`${order.deliveryDays} days`} />
-            </div>
-          </div>
-
-          {/* Payment Information */}
-          <div className="bg-blue-50 rounded-xl p-4">
-            <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
-              <DollarSign className="w-5 h-5" />
-              Payment Information
-            </h3>
-            <div className="grid md:grid-cols-2 gap-4">
-              <InfoItem 
-                label="Payment Status" 
+            )}
+            {order.paymentDeadline && order.paymentStatus !== 'completed' && (
+              <InfoItem
+                label="Payment Deadline"
                 value={
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                    order.paymentStatus === 'completed' ? 'bg-green-100 text-green-700' :
-                    order.paymentStatus === 'pending' ? 'bg-yellow-100 text-yellow-700' :
-                    'bg-gray-100 text-gray-700'
-                  }`}>
-                    {order.paymentStatus}
-                  </span>
-                } 
-              />
-              <InfoItem 
-                label="Total Amount" 
-                value={order.totalAmount ? formatCurrency(order.totalAmount) : 'N/A'} 
-              />
-              <InfoItem 
-                label="Commission (10%)" 
-                value={order.commission ? formatCurrency(order.commission) : 'N/A'} 
-              />
-              <InfoItem 
-                label="Seller Amount (90%)" 
-                value={order.sellerAmount ? formatCurrency(order.sellerAmount) : 'N/A'} 
-              />
-              {order.paymentCompletedAt && (
-                <InfoItem 
-                  label="Payment Cleared At" 
-                  value={
-                    <div className="flex items-center gap-2 text-green-600">
-                      <CheckCircle className="w-4 h-4" />
-                      <div>
-                        <div className="font-medium">{formatDate(order.paymentCompletedAt)}</div>
-                        <div className="text-xs text-gray-500">
-                          {formatDistanceToNow(new Date(order.paymentCompletedAt), { addSuffix: true })}
-                        </div>
+                  <div className="flex items-start gap-2 text-amber-700">
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div>
+                      <div className="font-medium">{formatDate(order.paymentDeadline)}</div>
+                      <div className="text-xs font-normal text-ink-subtle">
+                        {formatDistanceToNow(new Date(order.paymentDeadline), { addSuffix: true })}
                       </div>
                     </div>
-                  } 
-                />
-              )}
-              {order.paymentDeadline && order.paymentStatus !== 'completed' && (
-                <InfoItem 
-                  label="Payment Deadline" 
-                  value={
-                    <div className="flex items-center gap-2 text-orange-600">
-                      <Clock className="w-4 h-4" />
-                      <div>
-                        <div className="font-medium">{formatDate(order.paymentDeadline)}</div>
-                        <div className="text-xs text-gray-500">
-                          {formatDistanceToNow(new Date(order.paymentDeadline), { addSuffix: true })}
-                        </div>
-                      </div>
-                    </div>
-                  } 
-                />
-              )}
-            </div>
+                  </div>
+                }
+              />
+            )}
           </div>
+        </Section>
 
-          {/* Delivery Information */}
-          {order.delivery && order.delivery.deliveredAt && (
-            <div className="bg-purple-50 rounded-xl p-4">
-              <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
-                <Package className="w-5 h-5" />
-                Delivery Information
-              </h3>
-              <div className="space-y-4">
-                <InfoItem 
-                  label="Delivered At" 
-                  value={
-                    <div className="flex items-center gap-2 text-purple-600">
-                      <CheckCircle className="w-4 h-4" />
-                      <div>
-                        <div className="font-medium">{formatDate(order.delivery.deliveredAt)}</div>
-                        <div className="text-xs text-gray-500">
-                          {formatDistanceToNow(new Date(order.delivery.deliveredAt), { addSuffix: true })}
-                        </div>
+        {/* Delivery Information */}
+        {order.delivery && order.delivery.deliveredAt && (
+          <Section icon={<Send className="h-4 w-4" />} title="Delivery information">
+            <div className="space-y-4">
+              <InfoItem
+                label="Delivered At"
+                value={
+                  <div className="flex items-start gap-2 text-brand-700">
+                    <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div>
+                      <div className="font-medium">{formatDate(order.delivery.deliveredAt)}</div>
+                      <div className="text-xs font-normal text-ink-subtle">
+                        {formatDistanceToNow(new Date(order.delivery.deliveredAt), { addSuffix: true })}
                       </div>
                     </div>
-                  } 
-                />
-                
-                {order.delivery.description && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 flex items-center gap-1 mb-1">
-                      <FileText className="w-4 h-4" />
-                      Work Description
-                    </label>
-                    <p className="text-sm text-gray-600 bg-white p-3 rounded-lg">
-                      {order.delivery.description}
-                    </p>
                   </div>
-                )}
-                
-                {order.delivery.notes && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 mb-1 block">
-                      Additional Notes
-                    </label>
-                    <p className="text-sm text-gray-600 bg-white p-3 rounded-lg">
-                      {order.delivery.notes}
-                    </p>
-                  </div>
-                )}
-                
-                {order.delivery.link && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 flex items-center gap-1 mb-1">
-                      <LinkIcon className="w-4 h-4" />
-                      Work Link
-                    </label>
-                    <a 
-                      href={order.delivery.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-blue-600 hover:text-blue-700 underline break-all"
-                    >
-                      {order.delivery.link}
-                    </a>
-                  </div>
-                )}
-                
-                {order.delivery.files && order.delivery.files.length > 0 && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-700 mb-1 block">
-                      Attached Files ({order.delivery.files.length})
-                    </label>
-                    <div className="space-y-2">
-                      {order.delivery.files.map((file, index) => (
-                        <div key={index} className="bg-white p-2 rounded-lg text-sm text-gray-600">
-                          📎 {file.split('/').pop()}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Timeline */}
-          <div className="bg-gray-50 rounded-xl p-4">
-            <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
-              <Calendar className="w-5 h-5" />
-              Timeline
-            </h3>
-            <div className="space-y-3">
-              <TimelineItem 
-                label="Order Created" 
-                date={order.createdAt} 
-                icon={<Package className="w-4 h-4" />}
+                }
               />
-              {order.activatedAt && (
-                <TimelineItem 
-                  label="Order Activated" 
-                  date={order.activatedAt} 
-                  icon={<CheckCircle className="w-4 h-4" />}
-                />
+
+              {order.delivery.description && (
+                <div>
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
+                    <FileText className="h-3.5 w-3.5" />
+                    Work Description
+                  </p>
+                  <p className="whitespace-pre-wrap rounded-lg border border-line bg-white p-3 text-sm text-ink-muted">
+                    {order.delivery.description}
+                  </p>
+                </div>
               )}
-              {order.paymentCompletedAt && (
-                <TimelineItem 
-                  label="Payment Cleared" 
-                  date={order.paymentCompletedAt} 
-                  icon={<DollarSign className="w-4 h-4" />}
-                />
+
+              {order.delivery.notes && (
+                <div>
+                  <p className="mb-1 text-xs font-medium text-ink-subtle">Additional Notes</p>
+                  <p className="whitespace-pre-wrap rounded-lg border border-line bg-white p-3 text-sm text-ink-muted">
+                    {order.delivery.notes}
+                  </p>
+                </div>
               )}
-              {order.startDate && (
-                <TimelineItem 
-                  label="Work Started" 
-                  date={order.startDate} 
-                  icon={<Clock className="w-4 h-4" />}
-                />
+
+              {order.delivery.link && (
+                <div>
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
+                    <LinkIcon className="h-3.5 w-3.5" />
+                    Work Link
+                  </p>
+                  <a
+                    href={order.delivery.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="break-all text-sm font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                  >
+                    {order.delivery.link}
+                  </a>
+                </div>
               )}
-              {order.delivery?.deliveredAt && (
-                <TimelineItem 
-                  label="Order Delivered" 
-                  date={order.delivery.deliveredAt} 
-                  icon={<Package className="w-4 h-4" />}
-                />
-              )}
-              {order.completionDate && (
-                <TimelineItem 
-                  label="Order Completed" 
-                  date={order.completionDate} 
-                  icon={<CheckCircle className="w-4 h-4" />}
-                />
+
+              {order.delivery.files && order.delivery.files.length > 0 && (
+                <div>
+                  <p className="mb-1 text-xs font-medium text-ink-subtle">
+                    Attached Files ({order.delivery.files.length})
+                  </p>
+                  <ul className="divide-y divide-line rounded-lg border border-line bg-white">
+                    {order.delivery.files.map((file, index) => (
+                      <li key={index} className="flex items-center gap-2 px-3 py-2 text-sm text-ink-muted">
+                        <Paperclip className="h-4 w-4 shrink-0 text-ink-subtle" />
+                        <span className="truncate">{file.split('/').pop()}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
-          </div>
+          </Section>
+        )}
 
-          {/* Close Button */}
-          <button
-            onClick={onClose}
-            className="w-full px-6 py-3 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition font-medium"
-          >
-            Close
-          </button>
-        </div>
+        {/* Timeline */}
+        <Section icon={<Calendar className="h-4 w-4" />} title="Timeline">
+          <ol className="relative space-y-4 border-l border-line pl-5">
+            <TimelineItem
+              label="Order Created"
+              date={order.createdAt}
+              icon={<Package className="h-3.5 w-3.5" />}
+            />
+            {order.activatedAt && (
+              <TimelineItem
+                label="Order Activated"
+                date={order.activatedAt}
+                icon={<CheckCircle className="h-3.5 w-3.5" />}
+              />
+            )}
+            {order.paymentCompletedAt && (
+              <TimelineItem
+                label="Payment Cleared"
+                date={order.paymentCompletedAt}
+                icon={<Wallet className="h-3.5 w-3.5" />}
+              />
+            )}
+            {order.startDate && (
+              <TimelineItem
+                label="Work Started"
+                date={order.startDate}
+                icon={<Clock className="h-3.5 w-3.5" />}
+              />
+            )}
+            {order.delivery?.deliveredAt && (
+              <TimelineItem
+                label="Order Delivered"
+                date={order.delivery.deliveredAt}
+                icon={<Send className="h-3.5 w-3.5" />}
+              />
+            )}
+            {order.completionDate && (
+              <TimelineItem
+                label="Order Completed"
+                date={order.completionDate}
+                icon={<CheckCircle className="h-3.5 w-3.5" />}
+              />
+            )}
+          </ol>
+        </Section>
       </div>
-    </div>
+    </Modal>
+  );
+}
+
+function Section({ icon, title, children }) {
+  return (
+    <section className="rounded-xl border border-line bg-surface-muted/50 p-4">
+      <h3 className="mb-3 flex items-center gap-2 font-display text-sm font-semibold uppercase tracking-wide text-ink-muted">
+        <span className="text-brand-600">{icon}</span>
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 
 function InfoItem({ label, value }) {
   return (
     <div>
-      <p className="text-xs text-gray-500 font-medium mb-1">{label}</p>
-      <p className="text-sm text-gray-900 font-medium">{value}</p>
+      <p className="mb-1 text-xs font-medium text-ink-subtle">{label}</p>
+      <div className="text-sm font-medium text-ink">{value}</div>
     </div>
   );
 }
@@ -301,16 +275,15 @@ function TimelineItem({ label, date, icon }) {
   };
 
   return (
-    <div className="flex items-start gap-3">
-      <div className="mt-1 text-blue-600">{icon}</div>
-      <div>
-        <p className="text-sm font-medium text-gray-900">{label}</p>
-        <p className="text-xs text-gray-500">{formatDate(date)}</p>
-        <p className="text-xs text-gray-400">
-          {formatDistanceToNow(new Date(date), { addSuffix: true })}
-        </p>
-      </div>
-    </div>
+    <li className="relative">
+      <span className="absolute -left-[31px] top-0 flex h-5 w-5 items-center justify-center rounded-full bg-white text-brand-600 ring-1 ring-line">
+        {icon}
+      </span>
+      <p className="text-sm font-medium text-ink">{label}</p>
+      <p className="text-xs text-ink-muted">
+        {formatDate(date)}{date && !isNaN(new Date(date).getTime()) && ` · ${formatDistanceToNow(new Date(date), { addSuffix: true })}`}
+      </p>
+    </li>
   );
 }
 

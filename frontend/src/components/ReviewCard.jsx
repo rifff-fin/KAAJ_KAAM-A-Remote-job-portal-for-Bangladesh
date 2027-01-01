@@ -1,107 +1,85 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Star, User } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { formatRelativeTime } from '../utils/formatters';
+import { Avatar, Badge } from './ui';
 
 export default function ReviewCard({ review }) {
-  const renderStars = (rating) => {
+  const renderStars = (rating, size = 'w-4 h-4') => {
     return [...Array(5)].map((_, i) => (
       <Star
         key={i}
-        className={`w-4 h-4 ${
-          i < rating ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'
+        aria-hidden="true"
+        className={`${size} ${
+          i < rating ? 'fill-amber-400 text-amber-400' : 'text-line-strong'
         }`}
       />
     ));
   };
 
+  const categoryRows = [
+    ['communication', 'Communication'],
+    ['quality', 'Quality'],
+    ['timeliness', 'Timeliness'],
+    ['professionalism', 'Professionalism'],
+  ];
+
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-6 hover:shadow-md transition-shadow">
+    <article className="rounded-xl border border-line bg-white p-5 shadow-card transition-shadow hover:shadow-raised sm:p-6">
       {/* Reviewer Info */}
-      <div className="flex items-start gap-4 mb-4">
-        <div className="flex-shrink-0">
-          {review.reviewer?.profile?.avatar ? (
-            <img
-              src={review.reviewer.profile.avatar}
-              alt={review.reviewer.name}
-              className="w-12 h-12 rounded-full object-cover"
-            />
-          ) : (
-            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center">
-              <User className="w-6 h-6 text-white" />
-            </div>
-          )}
-        </div>
-        
-        <div className="flex-1">
-          <div className="flex items-center justify-between mb-1">
+      <div className="mb-3 flex items-start gap-3">
+        <Avatar
+          src={review.isAnonymous ? null : review.reviewer?.profile?.avatar}
+          name={review.isAnonymous ? 'Anonymous' : review.reviewer?.name || 'User'}
+          size="lg"
+        />
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             {review.isAnonymous ? (
-              <h4 className="font-semibold text-gray-900">Anonymous User</h4>
+              <h4 className="font-semibold text-ink">Anonymous User</h4>
             ) : (
               <Link
                 to={`/profile/${review.reviewer?._id}`}
-                className="font-semibold text-gray-900 hover:text-blue-600 transition"
+                className="font-semibold text-ink transition-colors hover:text-brand-700"
               >
                 {review.reviewer?.name || 'User'}
               </Link>
             )}
-            <span className="text-sm text-gray-500">
+            <span className="text-xs text-ink-subtle">
               {formatRelativeTime(review.createdAt)}
             </span>
           </div>
-          
+
           {/* Rating Stars */}
-          <div className="flex items-center gap-1 mb-2">
+          <div className="mt-1 flex items-center gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
             {renderStars(review.rating)}
-            <span className="ml-2 text-sm font-medium text-gray-700">
+            <span className="ml-2 text-sm font-semibold text-ink tabular-nums">
               {review.rating}.0
             </span>
+            {review.recommendation === true && <Badge variant="success" className="ml-2">Recommended</Badge>}
           </div>
         </div>
       </div>
 
       {/* Review Comment */}
-      <p className="text-gray-700 leading-relaxed mb-4">
+      <p className="whitespace-pre-line leading-relaxed text-ink">
         {review.comment}
       </p>
 
       {/* Category Ratings */}
       {review.categories && (
-        <div className="grid grid-cols-2 gap-3 pt-4 border-t border-gray-100">
-          {review.categories.communication && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">Communication</span>
-              <div className="flex items-center gap-1">
-                {renderStars(review.categories.communication)}
+        <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 border-t border-line pt-4 sm:grid-cols-2">
+          {categoryRows.map(([key, label]) => review.categories[key] ? (
+            <div key={key} className="flex items-center justify-between text-sm">
+              <span className="text-ink-muted">{label}</span>
+              <div className="flex items-center gap-0.5">
+                {renderStars(review.categories[key], 'w-3.5 h-3.5')}
               </div>
             </div>
-          )}
-          {review.categories.quality && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">Quality</span>
-              <div className="flex items-center gap-1">
-                {renderStars(review.categories.quality)}
-              </div>
-            </div>
-          )}
-          {review.categories.timeliness && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">Timeliness</span>
-              <div className="flex items-center gap-1">
-                {renderStars(review.categories.timeliness)}
-              </div>
-            </div>
-          )}
-          {review.categories.professionalism && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">Professionalism</span>
-              <div className="flex items-center gap-1">
-                {renderStars(review.categories.professionalism)}
-              </div>
-            </div>
-          )}
+          ) : null)}
         </div>
       )}
-    </div>
+    </article>
   );
 }

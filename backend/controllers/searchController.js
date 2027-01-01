@@ -2,22 +2,44 @@ const User = require('../models/User');
 const Gig = require('../models/Gig');
 const Job = require('../models/Job');
 const Feed = require('../models/Feed');
+const { searchFilter, emailIndexCandidates } = require('../security/blindIndex');
+const { toSafeString, containsRegex, toInt, looksLikeEmail, sendServerError } = require('../utils/queryHelpers');
+
+// CSE447: names, titles, descriptions and post bodies are stored ENCRYPTED, so
+// $regex/$text cannot match them. Free-text search uses the blind-index search
+// tokens instead (searchFilter): every query word must match a WHOLE word of the
+// record (case-insensitive). Prefix/substring matching on encrypted data is
+// impossible by design. Plain fields (skills, tags, category) still get an escaped,
+// length-capped "contains" regex. Results are sorted by plain fields only.
+
+const MAX_QUERY_LENGTH = 200;
+
+/** Builds an $or list, dropping null/empty alternatives. Returns null if nothing remains. */
+function anyOf(...alternatives) {
+  const list = alternatives.filter(Boolean);
+  return list.length ? { $or: list } : null;
+}
 
 // Global search across all entities
 const globalSearch = async (req, res) => {
   try {
-    const { q, type, page = 1, limit = 10 } = req.query;
+    const { q, type, page, limit } = req.query;
+    const searchQuery = toSafeString(q).trim().slice(0, MAX_QUERY_LENGTH);
 
-    if (!q || q.trim() === '') {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Search query is required' 
+    if (!searchQuery) {
+      return res.status(400).json({
+        success: false,
+        message: 'Search query is required'
       });
     }
 
-    const searchQuery = q.trim();
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    const limitNum = parseInt(limit);
+    const searchType = toSafeString(type);
+    const pageNum = toInt(page, { def: 1, min: 1, max: 1000 });
+    const limitNum = toInt(limit, { def: 10, min: 1, max: 50 });
+    const skip = (pageNum - 1) * limitNum;
+
+    const words = searchFilter(searchQuery); // whole-word match on encrypted fields
+    const rx = containsRegex(searchQuery);    // substring match on plain fields
 
     const results = {
       users: [],
@@ -33,87 +55,70 @@ const globalSearch = async (req, res) => {
       posts: 0
     };
 
-    // Search users (both freelancers and buyers)
-    if (!type || type === 'users') {
-      const userQuery = {
-        $or: [
-          { name: { $regex: searchQuery, $options: 'i' } },
-          { email: { $regex: searchQuery, $options: 'i' } },
-          { 'profile.bio': { $regex: searchQuery, $options: 'i' } },
-          { 'profile.skills': { $regex: searchQuery, $options: 'i' } }
-        ],
-        isActive: true,
-        isSuspended: false
-      };
-
-      results.users = await User.find(userQuery)
-        .select('name email profile.avatar profile.bio profile.skills role rating stats')
-        .sort({ 'rating.average': -1 })
-        .skip(skip)
-        .limit(limitNum)
-        .lean();
-
-      counts.users = await User.countDocuments(userQuery);
+    // Search users (both freelancers and buyers): name/profile.name by word,
+    // exact email via the email blind index, skills by substring.
+    if (!searchType || searchType === 'users') {
+      const match = anyOf(
+        words,
+        looksLikeEmail(searchQuery) && { emailIndex: { $in: emailIndexCandidates(searchQuery) } },
+        rx && { 'profile.skills': rx }
+      );
+      if (match) {
+        const userQuery = { ...match, isActive: true, isSuspended: false };
+        results.users = User.decryptLean(await User.find(userQuery)
+          // email is never returned to other users
+          .select('name profile.avatar profile.bio profile.skills role rating stats')
+          .sort({ 'rating.average': -1 })
+          .skip(skip)
+          .limit(limitNum)
+          .lean());
+        counts.users = await User.countDocuments(userQuery);
+      }
     }
 
     // Search gigs
-    if (!type || type === 'gigs') {
-      const gigQuery = {
-        $or: [
-          { title: { $regex: searchQuery, $options: 'i' } },
-          { description: { $regex: searchQuery, $options: 'i' } },
-          { category: { $regex: searchQuery, $options: 'i' } },
-          { tags: { $regex: searchQuery, $options: 'i' } }
-        ],
-        status: 'active'
-      };
-
-      results.gigs = await Gig.find(gigQuery)
-        .populate('seller', 'name profile.avatar rating')
-        .sort({ 'stats.rating': -1, createdAt: -1 })
-        .skip(skip)
-        .limit(limitNum)
-        .lean();
-
-      counts.gigs = await Gig.countDocuments(gigQuery);
+    if (!searchType || searchType === 'gigs') {
+      const match = anyOf(words, rx && { category: rx }, rx && { tags: rx });
+      if (match) {
+        const gigQuery = { ...match, status: 'active' };
+        results.gigs = Gig.decryptLean(await Gig.find(gigQuery)
+          .populate('seller', 'name profile.avatar rating')
+          .sort({ 'stats.rating': -1, createdAt: -1 })
+          .skip(skip)
+          .limit(limitNum)
+          .lean());
+        results.gigs.forEach((g) => User.decryptLean(g.seller));
+        counts.gigs = await Gig.countDocuments(gigQuery);
+      }
     }
 
     // Search jobs
-    if (!type || type === 'jobs') {
-      const jobQuery = {
-        $or: [
-          { title: { $regex: searchQuery, $options: 'i' } },
-          { description: { $regex: searchQuery, $options: 'i' } },
-          { category: { $regex: searchQuery, $options: 'i' } },
-          { skills: { $regex: searchQuery, $options: 'i' } },
-          { tags: { $regex: searchQuery, $options: 'i' } }
-        ],
-        status: { $in: ['open', 'active'] }
-      };
-
-      results.jobs = await Job.find(jobQuery)
-        .populate('postedBy', 'name profile.avatar')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limitNum)
-        .lean();
-
-      counts.jobs = await Job.countDocuments(jobQuery);
+    if (!searchType || searchType === 'jobs') {
+      const match = anyOf(words, rx && { category: rx }, rx && { skills: rx }, rx && { tags: rx });
+      if (match) {
+        const jobQuery = { ...match, status: { $in: ['open', 'active'] } };
+        results.jobs = Job.decryptLean(await Job.find(jobQuery)
+          .select('-interests') // applicants' messages are private to the job poster
+          .populate('postedBy', 'name profile.avatar')
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limitNum)
+          .lean());
+        results.jobs.forEach((j) => User.decryptLean(j.postedBy));
+        counts.jobs = await Job.countDocuments(jobQuery);
+      }
     }
 
-    // Search posts
-    if (!type || type === 'posts') {
-      const postQuery = {
-        body: { $regex: searchQuery, $options: 'i' }
-      };
-
-      results.posts = await Feed.find(postQuery)
+    // Search posts (body is encrypted → word match only)
+    if ((!searchType || searchType === 'posts') && words) {
+      const postQuery = words;
+      results.posts = Feed.decryptLean(await Feed.find(postQuery)
         .populate('createdBy', 'name profile.avatar')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limitNum)
-        .lean();
-
+        .lean());
+      results.posts.forEach((p) => User.decryptLean(p.createdBy));
       counts.posts = await Feed.countDocuments(postQuery);
     }
 
@@ -123,36 +128,34 @@ const globalSearch = async (req, res) => {
       results,
       counts,
       pagination: {
-        page: parseInt(page),
+        page: pageNum,
         limit: limitNum,
         total: counts.users + counts.gigs + counts.jobs + counts.posts
       }
     });
 
   } catch (error) {
-    console.error('Global search error:', error);
-    res.status(500).json({ 
-      success: false,
-      message: 'Error performing search', 
-      error: error.message 
-    });
+    return sendServerError(res, error, 'Global search error', { success: false });
   }
 };
 
-// Quick search suggestions (for dropdown autocomplete)
+// Quick search suggestions (for dropdown autocomplete).
+// Encrypted fields only match whole words, so suggestions appear once a full
+// word has been typed (prefix autocomplete over ciphertext is not possible).
 const searchSuggestions = async (req, res) => {
   try {
-    const { q } = req.query;
+    const searchQuery = toSafeString(req.query.q).trim().slice(0, MAX_QUERY_LENGTH);
 
-    if (!q || q.trim() === '') {
-      return res.status(200).json({ 
-        success: true, 
-        suggestions: [] 
+    if (!searchQuery) {
+      return res.status(200).json({
+        success: true,
+        suggestions: []
       });
     }
 
-    const searchQuery = q.trim();
     const limit = 5; // Limit suggestions to 5 per category
+    const words = searchFilter(searchQuery);
+    const rx = containsRegex(searchQuery);
 
     const suggestions = {
       users: [],
@@ -162,63 +165,60 @@ const searchSuggestions = async (req, res) => {
     };
 
     // Get user suggestions
-    const users = await User.find({
-      $or: [
-        { name: { $regex: searchQuery, $options: 'i' } },
-        { 'profile.skills': { $regex: searchQuery, $options: 'i' } }
-      ],
-      isActive: true,
-      isSuspended: false
-    })
-      .select('name profile.avatar role')
-      .limit(limit)
-      .lean();
+    const userMatch = anyOf(words, rx && { 'profile.skills': rx });
+    if (userMatch) {
+      const users = User.decryptLean(await User.find({
+        ...userMatch,
+        isActive: true,
+        isSuspended: false
+      })
+        .select('name profile.avatar role')
+        .limit(limit)
+        .lean());
 
-    suggestions.users = users.map(u => ({
-      id: u._id,
-      name: u.name,
-      avatar: u.profile?.avatar,
-      role: u.role,
-      type: 'user'
-    }));
+      suggestions.users = users.map(u => ({
+        id: u._id,
+        name: u.name,
+        avatar: u.profile?.avatar,
+        role: u.role,
+        type: 'user'
+      }));
+    }
 
     // Get gig suggestions
-    const gigs = await Gig.find({
-      $or: [
-        { title: { $regex: searchQuery, $options: 'i' } },
-        { tags: { $regex: searchQuery, $options: 'i' } }
-      ],
-      status: 'active'
-    })
-      .select('title images')
-      .limit(limit)
-      .lean();
+    const gigMatch = anyOf(words, rx && { tags: rx });
+    if (gigMatch) {
+      const gigs = Gig.decryptLean(await Gig.find({ ...gigMatch, status: 'active' })
+        .select('title images')
+        .limit(limit)
+        .lean());
 
-    suggestions.gigs = gigs.map(g => ({
-      id: g._id,
-      title: g.title,
-      image: g.images?.[0],
-      type: 'gig'
-    }));
+      suggestions.gigs = gigs.map(g => ({
+        id: g._id,
+        title: g.title,
+        image: g.images?.[0],
+        type: 'gig'
+      }));
+    }
 
     // Get job suggestions
-    const jobs = await Job.find({
-      $or: [
-        { title: { $regex: searchQuery, $options: 'i' } },
-        { skills: { $regex: searchQuery, $options: 'i' } }
-      ],
-      status: { $in: ['open', 'active'] }
-    })
-      .select('title budget')
-      .limit(limit)
-      .lean();
+    const jobMatch = anyOf(words, rx && { skills: rx });
+    if (jobMatch) {
+      const jobs = Job.decryptLean(await Job.find({
+        ...jobMatch,
+        status: { $in: ['open', 'active'] }
+      })
+        .select('title budget')
+        .limit(limit)
+        .lean());
 
-    suggestions.jobs = jobs.map(j => ({
-      id: j._id,
-      title: j.title,
-      budget: j.budget,
-      type: 'job'
-    }));
+      suggestions.jobs = jobs.map(j => ({
+        id: j._id,
+        title: j.title,
+        budget: j.budget,
+        type: 'job'
+      }));
+    }
 
     res.status(200).json({
       success: true,
@@ -226,12 +226,7 @@ const searchSuggestions = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Search suggestions error:', error);
-    res.status(500).json({ 
-      success: false,
-      message: 'Error fetching suggestions', 
-      error: error.message 
-    });
+    return sendServerError(res, error, 'Search suggestions error', { success: false });
   }
 };
 

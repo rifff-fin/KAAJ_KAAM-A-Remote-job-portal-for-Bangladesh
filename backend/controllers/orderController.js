@@ -6,16 +6,46 @@ const Job = require('../models/Job');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { sendEmail } = require('../services/emailService');
+const {
+  toSafeString, toInt, toBool, isValidId, invalidId, idOf, sendServerError
+} = require('../utils/queryHelpers');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Counterparty fields returned with an order. Contact details (email/phone) are
+// not returned: they are only read server-side to send notification emails.
+const PARTY_FIELDS = 'name profile.avatar';
+const PARTY_FIELDS_WITH_RATING = 'name profile.avatar rating';
+// Job fields shown with an order (not other applicants' private messages).
+const ORDER_JOB_FIELDS = 'title description category budget budgetType deadline skills tags status postedBy hiredFreelancer';
+
+/** Email address + preference of a user, read server-side only (never sent to clients). */
+const emailTarget = (userId) => User.findById(idOf(userId)).select('name email emailNotifications');
+
+/** Notifications must never break the main action (e.g. an unknown type in the enum). */
+async function notify(data) {
+  try {
+    return await Notification.create(data);
+  } catch (err) {
+    console.error('Error creating notification:', err);
+    return null;
+  }
+}
 
 // ────── Create Order from Gig ──────
 const createOrderFromGig = async (req, res) => {
   try {
-    const { gigId, priceId } = req.body;
+    const gigId = toSafeString(req.body.gigId);
     const buyerId = req.user.id;
+    if (!isValidId(gigId)) return invalidId(res, 'gig id');
 
-    const gig = await Gig.findById(gigId).populate('seller');
+    const gig = await Gig.findById(gigId).populate('seller', 'name');
     if (!gig) {
       return res.status(404).json({ message: 'Gig not found' });
+    }
+
+    if (!gig.seller) {
+      return res.status(404).json({ message: 'Seller not found' });
     }
 
     if (gig.seller._id.toString() === buyerId) {
@@ -26,8 +56,9 @@ const createOrderFromGig = async (req, res) => {
     let price = gig.basePrice;
     let deliveryDays = gig.deliveryDays;
 
-    if (priceId && gig.priceTiers.length > 0) {
-      const tier = gig.priceTiers[priceId];
+    const tierIndex = toInt(req.body.priceId, { def: -1, min: -1, max: 1000 });
+    if (tierIndex >= 0 && gig.priceTiers.length > 0) {
+      const tier = gig.priceTiers[tierIndex];
       if (tier) {
         price = tier.price;
         deliveryDays = tier.deliveryDays;
@@ -59,28 +90,28 @@ const createOrderFromGig = async (req, res) => {
       description: gig.description,
       price,
       deliveryDays,
-      dueDate: new Date(Date.now() + deliveryDays * 24 * 60 * 60 * 1000),
+      dueDate: new Date(Date.now() + deliveryDays * DAY_MS),
       conversationId: conversation._id,
       status: 'pending'
     });
 
     // Create notification for seller
-    const buyer = await User.findById(buyerId);
-    const notification = await Notification.create({
+    const buyer = await User.findById(buyerId).select('name');
+    const notification = await notify({
       recipient: gig.seller._id,
       type: 'gig_purchased',
       title: `New order for "${gig.title}"`,
-      message: `${buyer.name} ordered your gig`,
+      message: `${buyer ? buyer.name : 'A buyer'} ordered your gig`,
       relatedId: order._id,
       relatedModel: 'Order'
     });
 
     // Emit socket notification
-    if (global.io) {
+    if (global.io && notification) {
       global.io.to(`user_${gig.seller._id}`).emit('new_notification', notification);
     }
 
-    // Update gig stats
+    // Update gig stats (plain counters: atomic updates are fine)
     await Gig.findByIdAndUpdate(gigId, {
       $inc: { 'stats.orders': 1 }
     });
@@ -92,23 +123,23 @@ const createOrderFromGig = async (req, res) => {
 
     res.status(201).json(order);
   } catch (err) {
-    console.error('Error in createOrderFromGig:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in createOrderFromGig');
   }
 };
 
 // ────── Create Order from Job Proposal ──────
 const createOrderFromProposal = async (req, res) => {
   try {
-    const { proposalId } = req.body;
+    const proposalId = toSafeString(req.body.proposalId);
     const buyerId = req.user.id;
+    if (!isValidId(proposalId)) return invalidId(res, 'proposal id');
 
     const Proposal = require('../models/Proposal');
     const proposal = await Proposal.findById(proposalId)
-      .populate('job')
-      .populate('seller');
+      .populate('job', 'title description postedBy')
+      .populate('seller', 'name');
 
-    if (!proposal) {
+    if (!proposal || !proposal.job || !proposal.seller) {
       return res.status(404).json({ message: 'Proposal not found' });
     }
 
@@ -142,15 +173,15 @@ const createOrderFromProposal = async (req, res) => {
       description: proposal.job.description,
       price: proposal.proposedPrice,
       deliveryDays: proposal.deliveryDays,
-      dueDate: new Date(Date.now() + proposal.deliveryDays * 24 * 60 * 60 * 1000),
+      dueDate: new Date(Date.now() + proposal.deliveryDays * DAY_MS),
       conversationId: conversation._id,
       status: 'activated', // Start as activated for job-based orders
       activatedAt: new Date(),
-      paymentDeadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days to complete payment
+      paymentDeadline: new Date(Date.now() + 7 * DAY_MS) // 7 days to complete payment
     });
 
-    // Update proposal status
-    await Proposal.findByIdAndUpdate(proposalId, { status: 'accepted' });
+    // Update proposal status (plain field: atomic update is fine)
+    await Proposal.findByIdAndUpdate(proposalId, { status: 'accepted', respondedAt: new Date() });
 
     // Update buyer's total orders
     await User.findByIdAndUpdate(buyerId, {
@@ -158,7 +189,7 @@ const createOrderFromProposal = async (req, res) => {
     });
 
     // Create notification
-    await Notification.create({
+    await notify({
       recipient: proposal.seller._id,
       type: 'proposal_accepted',
       title: 'Your proposal was accepted!',
@@ -169,8 +200,7 @@ const createOrderFromProposal = async (req, res) => {
 
     res.status(201).json(order);
   } catch (err) {
-    console.error('Error in createOrderFromProposal:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in createOrderFromProposal');
   }
 };
 
@@ -178,19 +208,22 @@ const createOrderFromProposal = async (req, res) => {
 const getOrders = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { role = 'buyer', status, limit = 20, skip = 0 } = req.query;
+    const role = toSafeString(req.query.role) || 'buyer';
+    const status = toSafeString(req.query.status, 50);
+    const limit = toInt(req.query.limit, { def: 20, min: 1, max: 100 });
+    const skip = toInt(req.query.skip, { def: 0, min: 0, max: 100000 });
 
     const query = role === 'buyer' ? { buyer: userId } : { seller: userId };
     if (status) query.status = status;
 
     const orders = await Order.find(query)
-      .populate('buyer', 'name email profile.avatar')
-      .populate('seller', 'name email profile.avatar')
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS)
       .populate('gig', 'title')
       .populate('job', 'title')
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip));
+      .limit(limit)
+      .skip(skip);
 
     const total = await Order.countDocuments(query);
 
@@ -200,8 +233,7 @@ const getOrders = async (req, res) => {
       hasMore: skip + limit < total
     });
   } catch (err) {
-    console.error('Error in getOrders:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getOrders');
   }
 };
 
@@ -211,11 +243,13 @@ const getOrderDetails = async (req, res) => {
     const { orderId } = req.params;
     const userId = req.user.id;
 
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
+
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email profile.avatar rating')
-      .populate('seller', 'name email profile.avatar rating')
+      .populate('buyer', PARTY_FIELDS_WITH_RATING)
+      .populate('seller', PARTY_FIELDS_WITH_RATING)
       .populate('gig')
-      .populate('job')
+      .populate('job', ORDER_JOB_FIELDS)
       .populate('conversationId');
 
     if (!order) {
@@ -224,51 +258,62 @@ const getOrderDetails = async (req, res) => {
 
     // Check authorization
     if (
-      order.buyer._id.toString() !== userId &&
-      order.seller._id.toString() !== userId
+      idOf(order.buyer) !== userId &&
+      idOf(order.seller) !== userId
     ) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
     res.json(order);
   } catch (err) {
-    console.error('Error in getOrderDetails:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getOrderDetails');
   }
 };
 
 // ────── Update Order Status ──────
+// Only the order's buyer/seller may change it, and only through these transitions:
+//   completed  – seller, from in_progress
+//   cancelled  – buyer or seller, unless already completed/cancelled
+// (activation, payment, delivery and acceptance have their own endpoints).
+const STATUS_RULES = {
+  completed: { who: 'seller', from: ['in_progress'], error: 'Order must be in progress before completion' },
+  cancelled: { who: 'party', from: ['pending', 'activated', 'in_progress', 'delivered', 'disputed'], error: 'Cannot cancel this order' }
+};
+
 const updateOrderStatus = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { status } = req.body;
+    const status = toSafeString(req.body.status, 50);
     const userId = req.user.id;
 
-    const order = await Order.findById(orderId).populate('job');
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
+
+    const order = await Order.findById(orderId).populate('job', '_id');
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
+    const isBuyer = order.buyer.toString() === userId;
+    const isSeller = order.seller.toString() === userId;
+    if (!isBuyer && !isSeller) {
+      return res.status(403).json({ message: 'Unauthorized' });
+    }
+
+    const rule = STATUS_RULES[status];
+    if (!rule) {
+      return res.status(400).json({ message: 'Invalid status' });
+    }
+
     // Only seller can mark as completed
-    if (status === 'completed' && order.seller.toString() !== userId) {
+    if (rule.who === 'seller' && !isSeller) {
       return res.status(403).json({ message: 'Only seller can mark as completed' });
     }
 
-    // Only buyer can approve completion
-    if (status === 'approved' && order.buyer.toString() !== userId) {
-      return res.status(403).json({ message: 'Only buyer can approve' });
-    }
-
     // Validate status transitions
-    if (status === 'in_progress' && order.status !== 'activated') {
-      return res.status(400).json({ message: 'Order must be activated before starting work' });
+    if (!rule.from.includes(order.status)) {
+      return res.status(400).json({ message: rule.error });
     }
 
-    if (status === 'completed' && order.status !== 'in_progress') {
-      return res.status(400).json({ message: 'Order must be in progress before completion' });
-    }
-
-    const previousStatus = order.status;
     order.status = status;
     if (status === 'completed') {
       order.completionDate = new Date();
@@ -277,8 +322,8 @@ const updateOrderStatus = async (req, res) => {
     await order.save();
 
     // If order is being cancelled and is related to a job, unhire the freelancer
+    // (plain fields: atomic update is fine)
     if (status === 'cancelled' && order.job) {
-      const Job = require('../models/Job');
       await Job.findByIdAndUpdate(order.job._id, {
         $set: {
           hiredFreelancer: null,
@@ -314,9 +359,9 @@ const updateOrderStatus = async (req, res) => {
       });
     }
 
-    // Create notification
-    const recipient = status === 'completed' ? order.buyer : order.seller;
-    await Notification.create({
+    // Notify the other party
+    const recipient = isSeller ? order.buyer : order.seller;
+    await notify({
       recipient,
       type: 'order_completed',
       title: `Order ${status}`,
@@ -327,8 +372,7 @@ const updateOrderStatus = async (req, res) => {
 
     res.json(order);
   } catch (err) {
-    console.error('Error in updateOrderStatus:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in updateOrderStatus');
   }
 };
 
@@ -336,10 +380,10 @@ const updateOrderStatus = async (req, res) => {
 const cancelOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { reason } = req.body;
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
-    const order = await Order.findById(orderId).populate('job');
+    const order = await Order.findById(orderId).populate('job', '_id');
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
@@ -355,15 +399,16 @@ const cancelOrder = async (req, res) => {
       return res.status(400).json({ message: 'Cannot cancel completed order' });
     }
 
-    order.status = 'cancelled';
-    if (reason) {
-      order.cancellationReason = reason;
+    if (order.status === 'cancelled') {
+      return res.status(400).json({ message: 'Order is already cancelled' });
     }
+
+    // (The Order schema has no cancellationReason field, so a reason is not stored.)
+    order.status = 'cancelled';
     await order.save();
 
-    // If this order is related to a job, unhire the freelancer
+    // If this order is related to a job, unhire the freelancer (plain fields)
     if (order.job) {
-      const Job = require('../models/Job');
       await Job.findByIdAndUpdate(order.job._id, {
         $set: {
           hiredFreelancer: null,
@@ -383,8 +428,7 @@ const cancelOrder = async (req, res) => {
 
     res.json(order);
   } catch (err) {
-    console.error('Error in cancelOrder:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in cancelOrder');
   }
 };
 
@@ -393,17 +437,18 @@ const acceptOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Only seller can accept
-    if (order.seller._id.toString() !== userId) {
+    if (idOf(order.seller) !== userId) {
       return res.status(403).json({ message: 'Only seller can accept order' });
     }
 
@@ -415,7 +460,7 @@ const acceptOrder = async (req, res) => {
     // Update order status to activated and set payment deadline (7 days)
     order.status = 'activated';
     order.activatedAt = new Date();
-    order.paymentDeadline = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days from now
+    order.paymentDeadline = new Date(Date.now() + 7 * DAY_MS); // 7 days from now
 
     await order.save();
 
@@ -450,9 +495,9 @@ const acceptOrder = async (req, res) => {
 
     // Send email notification to buyer
     try {
-      const buyerUser = await User.findById(order.buyer._id).select('emailNotifications');
+      const buyerUser = await emailTarget(order.buyer);
       if (buyerUser && buyerUser.emailNotifications) {
-        await sendEmail(order.buyer.email, 'order_activated', {
+        await sendEmail(buyerUser.email, 'order_activated', {
           buyerName: order.buyer.name,
           gigTitle: order.title,
           price: order.price
@@ -465,8 +510,7 @@ const acceptOrder = async (req, res) => {
 
     res.json(order);
   } catch (err) {
-    console.error('Error in acceptOrder:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in acceptOrder');
   }
 };
 
@@ -474,19 +518,20 @@ const acceptOrder = async (req, res) => {
 const rejectOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { reason } = req.body;
+    const reason = toSafeString(req.body.reason, 1000).trim();
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Only seller can reject
-    if (order.seller._id.toString() !== userId) {
+    if (idOf(order.seller) !== userId) {
       return res.status(403).json({ message: 'Only seller can reject order' });
     }
 
@@ -508,7 +553,7 @@ const rejectOrder = async (req, res) => {
     });
 
     // Create notification for buyer
-    await Notification.create({
+    await notify({
       recipient: order.buyer._id,
       type: 'order_rejected',
       title: 'Order Rejected',
@@ -519,8 +564,7 @@ const rejectOrder = async (req, res) => {
 
     res.json({ message: 'Order rejected successfully', order });
   } catch (err) {
-    console.error('Error in rejectOrder:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in rejectOrder');
   }
 };
 
@@ -528,19 +572,19 @@ const rejectOrder = async (req, res) => {
 const completePayment = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { paymentMethod, transactionId } = req.body;
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email wallet')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Only buyer can complete payment
-    if (order.buyer._id.toString() !== userId) {
+    if (idOf(order.buyer) !== userId) {
       return res.status(403).json({ message: 'Only buyer can complete payment' });
     }
 
@@ -566,10 +610,30 @@ const completePayment = async (req, res) => {
       });
     }
 
-    // Deduct amount from buyer's wallet
-    await User.findByIdAndUpdate(userId, {
-      $inc: { 'wallet.balance': -order.price }
-    });
+    // Claim the order atomically so two concurrent requests cannot both pay
+    // (paymentStatus is a plain field, so an atomic update is fine).
+    const claimed = await Order.findOneAndUpdate(
+      { _id: order._id, buyer: userId, status: 'activated', paymentStatus: { $ne: 'completed' } },
+      { $set: { paymentStatus: 'completed' } }
+    );
+    if (!claimed) {
+      return res.status(409).json({ message: 'Payment for this order is already being processed' });
+    }
+
+    // Deduct amount from buyer's wallet, only if the balance still covers it
+    const debited = await User.findOneAndUpdate(
+      { _id: userId, 'wallet.balance': { $gte: order.price } },
+      { $inc: { 'wallet.balance': -order.price } }
+    );
+    if (!debited) {
+      await Order.updateOne({ _id: order._id }, { $set: { paymentStatus: claimed.paymentStatus } });
+      const latest = await User.findById(userId).select('wallet');
+      return res.status(400).json({
+        message: 'Insufficient balance. Please add money to your wallet.',
+        currentBalance: latest?.wallet?.balance || 0,
+        requiredAmount: order.price
+      });
+    }
 
     // Update order status to in_progress
     order.status = 'in_progress';
@@ -584,7 +648,7 @@ const completePayment = async (req, res) => {
     order.sellerAmount = totalAmount * 0.90; // 90% for seller (pending until delivery)
 
     // Update the due date based on delivery days from payment completion
-    order.dueDate = new Date(Date.now() + order.deliveryDays * 24 * 60 * 60 * 1000);
+    order.dueDate = new Date(Date.now() + order.deliveryDays * DAY_MS);
 
     await order.save();
 
@@ -616,10 +680,10 @@ const completePayment = async (req, res) => {
 
     // Send email notification to seller
     try {
-      const sellerUser = await User.findById(order.seller._id).select('emailNotifications');
+      const sellerUser = await emailTarget(order.seller);
       if (sellerUser && sellerUser.emailNotifications) {
         const sellerAmount = order.price * 0.90;
-        await sendEmail(order.seller.email, 'payment_completed', {
+        await sendEmail(sellerUser.email, 'payment_completed', {
           sellerName: order.seller.name,
           gigTitle: order.title,
           sellerAmount: sellerAmount.toFixed(2)
@@ -631,8 +695,7 @@ const completePayment = async (req, res) => {
 
     res.json(order);
   } catch (err) {
-    console.error('Error in completePayment:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in completePayment');
   }
 };
 
@@ -641,18 +704,21 @@ const deliverOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
     const userId = req.user.id;
-    const { description, notes, link } = req.body;
+    const description = toSafeString(req.body.description, 10000).trim();
+    const notes = toSafeString(req.body.notes, 10000).trim();
+    const link = toSafeString(req.body.link, 2000).trim();
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Only seller can deliver
-    if (order.seller._id.toString() !== userId) {
+    if (idOf(order.seller) !== userId) {
       return res.status(403).json({ message: 'Only seller can deliver order' });
     }
 
@@ -675,13 +741,14 @@ const deliverOrder = async (req, res) => {
       files.push(...req.files.map(file => file.path));
     }
 
-    // Update order with delivery information
+    // Update order with delivery information (save() encrypts description/notes)
     order.delivery = {
-      description: description || '',
-      notes: notes || '',
-      link: link || '',
+      description,
+      notes,
+      link,
       files: files,
-      deliveredAt: new Date()
+      deliveredAt: new Date(),
+      status: 'pending'
     };
     order.status = 'delivered';
 
@@ -716,9 +783,9 @@ const deliverOrder = async (req, res) => {
 
     // Send email notification to buyer
     try {
-      const buyerUser = await User.findById(order.buyer._id).select('emailNotifications');
+      const buyerUser = await emailTarget(order.buyer);
       if (buyerUser && buyerUser.emailNotifications) {
-        await sendEmail(order.buyer.email, 'order_delivered', {
+        await sendEmail(buyerUser.email, 'order_delivered', {
           buyerName: order.buyer.name,
           gigTitle: order.title
         });
@@ -729,8 +796,7 @@ const deliverOrder = async (req, res) => {
 
     res.json({ message: 'Order delivered successfully', order });
   } catch (err) {
-    console.error('Error in deliverOrder:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in deliverOrder');
   }
 };
 
@@ -739,17 +805,18 @@ const acceptDelivery = async (req, res) => {
   try {
     const { orderId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Only buyer can accept delivery
-    if (order.buyer._id.toString() !== userId) {
+    if (idOf(order.buyer) !== userId) {
       return res.status(403).json({ message: 'Only buyer can accept delivery' });
     }
 
@@ -792,9 +859,9 @@ const acceptDelivery = async (req, res) => {
 
     // Send email notification to seller
     try {
-      const sellerUser = await User.findById(order.seller._id).select('emailNotifications');
+      const sellerUser = await emailTarget(order.seller);
       if (sellerUser && sellerUser.emailNotifications) {
-        await sendEmail(order.seller.email, 'delivery_accepted', {
+        await sendEmail(sellerUser.email, 'delivery_accepted', {
           sellerName: order.seller.name,
           gigTitle: order.title
         });
@@ -805,8 +872,7 @@ const acceptDelivery = async (req, res) => {
 
     res.json({ message: 'Delivery accepted successfully', order });
   } catch (err) {
-    console.error('Error in acceptDelivery:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in acceptDelivery');
   }
 };
 
@@ -814,19 +880,21 @@ const acceptDelivery = async (req, res) => {
 const rejectDelivery = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { reason, redeliveryDays } = req.body;
+    const reason = toSafeString(req.body.reason, 2000).trim();
+    const redeliveryDays = toInt(req.body.redeliveryDays, { def: 0, min: 0, max: 365 });
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Only buyer can reject delivery
-    if (order.buyer._id.toString() !== userId) {
+    if (idOf(order.buyer) !== userId) {
       return res.status(403).json({ message: 'Only buyer can reject delivery' });
     }
 
@@ -839,11 +907,11 @@ const rejectDelivery = async (req, res) => {
       return res.status(400).json({ message: 'Rejection reason is required' });
     }
 
-    // Update delivery status and set redelivery deadline
+    // Update delivery status and set redelivery deadline (save() encrypts the reason)
     order.delivery.status = 'rejected';
     order.delivery.rejectionReason = reason;
     if (redeliveryDays) {
-      order.delivery.redeliveryDeadline = new Date(Date.now() + redeliveryDays * 24 * 60 * 60 * 1000);
+      order.delivery.redeliveryDeadline = new Date(Date.now() + redeliveryDays * DAY_MS);
     }
     order.status = 'in_progress'; // Back to in_progress for redelivery
 
@@ -878,14 +946,13 @@ const rejectDelivery = async (req, res) => {
 
     // Send email notification to seller
     try {
-      const sellerUser = await User.findById(order.seller._id).select('emailNotifications');
+      const sellerUser = await emailTarget(order.seller);
       if (sellerUser && sellerUser.emailNotifications) {
-        const redeliveryDate = new Date(redeliveryDeadline).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-        await sendEmail(order.seller.email, 'delivery_rejected', {
+        const deadline = order.delivery.redeliveryDeadline;
+        const redeliveryDate = deadline
+          ? new Date(deadline).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+          : 'as soon as possible';
+        await sendEmail(sellerUser.email, 'delivery_rejected', {
           sellerName: order.seller.name,
           gigTitle: order.title,
           reason: reason,
@@ -898,8 +965,7 @@ const rejectDelivery = async (req, res) => {
 
     res.json({ message: 'Delivery rejected. Seller has been notified for redelivery.', order });
   } catch (err) {
-    console.error('Error in rejectDelivery:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in rejectDelivery');
   }
 };
 
@@ -907,20 +973,22 @@ const rejectDelivery = async (req, res) => {
 const requestExtension = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { reason, extensionDays } = req.body;
+    const reason = toSafeString(req.body.reason, 2000).trim();
+    const extensionDays = toInt(req.body.extensionDays, { def: 0, min: 0, max: 365 });
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Check authorization
-    const isBuyer = order.buyer._id.toString() === userId;
-    const isSeller = order.seller._id.toString() === userId;
+    const isBuyer = idOf(order.buyer) === userId;
+    const isSeller = idOf(order.seller) === userId;
 
     if (!isBuyer && !isSeller) {
       return res.status(403).json({ message: 'Unauthorized' });
@@ -930,7 +998,7 @@ const requestExtension = async (req, res) => {
       return res.status(400).json({ message: 'Extension days must be at least 1' });
     }
 
-    // Add extension request
+    // Add extension request (push + save, so the reason is encrypted)
     const extensionRequest = {
       requestedBy: isBuyer ? 'buyer' : 'seller',
       reason,
@@ -946,7 +1014,7 @@ const requestExtension = async (req, res) => {
     const requesterName = isBuyer ? order.buyer.name : order.seller.name;
 
     // Create notification
-    await Notification.create({
+    await notify({
       recipient,
       type: 'extension_requested',
       title: 'Extension Request',
@@ -957,8 +1025,7 @@ const requestExtension = async (req, res) => {
 
     res.json({ message: 'Extension request submitted', order });
   } catch (err) {
-    console.error('Error in requestExtension:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in requestExtension');
   }
 };
 
@@ -966,12 +1033,14 @@ const requestExtension = async (req, res) => {
 const respondToExtension = async (req, res) => {
   try {
     const { orderId, extensionId } = req.params;
-    const { approved } = req.body;
+    const approved = toBool(req.body.approved);
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
+    if (!isValidId(extensionId)) return invalidId(res, 'extension id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
@@ -989,8 +1058,8 @@ const respondToExtension = async (req, res) => {
     }
 
     // Check authorization (opposite party must respond)
-    const isBuyer = order.buyer._id.toString() === userId;
-    const isSeller = order.seller._id.toString() === userId;
+    const isBuyer = idOf(order.buyer) === userId;
+    const isSeller = idOf(order.seller) === userId;
 
     if (
       (extensionRequest.requestedBy === 'buyer' && !isSeller) ||
@@ -1008,7 +1077,7 @@ const respondToExtension = async (req, res) => {
     if (approved && order.status === 'activated') {
       const currentDeadline = order.paymentDeadline || new Date();
       order.paymentDeadline = new Date(
-        currentDeadline.getTime() + extensionRequest.extensionDays * 24 * 60 * 60 * 1000
+        currentDeadline.getTime() + extensionRequest.extensionDays * DAY_MS
       );
     }
 
@@ -1016,7 +1085,7 @@ const respondToExtension = async (req, res) => {
     if (approved && order.status === 'in_progress') {
       const currentDue = order.dueDate || new Date();
       order.dueDate = new Date(
-        currentDue.getTime() + extensionRequest.extensionDays * 24 * 60 * 60 * 1000
+        currentDue.getTime() + extensionRequest.extensionDays * DAY_MS
       );
     }
 
@@ -1027,7 +1096,7 @@ const respondToExtension = async (req, res) => {
     const responderName = isBuyer ? order.buyer.name : order.seller.name;
 
     // Create notification
-    await Notification.create({
+    await notify({
       recipient,
       type: approved ? 'extension_approved' : 'extension_rejected',
       title: approved ? 'Extension Approved' : 'Extension Rejected',
@@ -1041,8 +1110,7 @@ const respondToExtension = async (req, res) => {
       order
     });
   } catch (err) {
-    console.error('Error in respondToExtension:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in respondToExtension');
   }
 };
 
@@ -1050,19 +1118,20 @@ const respondToExtension = async (req, res) => {
 const extendPaymentDeadline = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { extensionDays } = req.body;
+    const extensionDays = toInt(req.body.extensionDays, { def: 0, min: 0, max: 365 });
     const userId = req.user.id;
+    if (!isValidId(orderId)) return invalidId(res, 'order id');
 
     const order = await Order.findById(orderId)
-      .populate('buyer', 'name email')
-      .populate('seller', 'name email');
+      .populate('buyer', PARTY_FIELDS)
+      .populate('seller', PARTY_FIELDS);
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
     // Only seller can extend deadline directly
-    if (order.seller._id.toString() !== userId) {
+    if (idOf(order.seller) !== userId) {
       return res.status(403).json({ message: 'Only seller can extend payment deadline' });
     }
 
@@ -1078,13 +1147,13 @@ const extendPaymentDeadline = async (req, res) => {
     // Extend payment deadline
     const currentDeadline = order.paymentDeadline || new Date();
     order.paymentDeadline = new Date(
-      currentDeadline.getTime() + extensionDays * 24 * 60 * 60 * 1000
+      currentDeadline.getTime() + extensionDays * DAY_MS
     );
 
     await order.save();
 
     // Create notification for buyer
-    await Notification.create({
+    await notify({
       recipient: order.buyer._id,
       type: 'deadline_extended',
       title: 'Payment Deadline Extended',
@@ -1099,8 +1168,7 @@ const extendPaymentDeadline = async (req, res) => {
       newDeadline: order.paymentDeadline
     });
   } catch (err) {
-    console.error('Error in extendPaymentDeadline:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in extendPaymentDeadline');
   }
 };
 
@@ -1113,7 +1181,7 @@ const cancelExpiredOrders = async () => {
     const expiredOrders = await Order.find({
       status: 'activated',
       paymentDeadline: { $lt: now }
-    }).populate('buyer', 'name email').populate('seller', 'name email');
+    }).populate('buyer', 'name').populate('seller', 'name');
 
     for (const order of expiredOrders) {
       // Cancel the order
@@ -1129,8 +1197,8 @@ const cancelExpiredOrders = async () => {
         $inc: { 'stats.cancelledOrders': 1 }
       });
 
-      // Create notifications for both parties
-      await Notification.create({
+      // Create notifications for both parties (never abort the cron loop)
+      await notify({
         recipient: order.buyer._id,
         type: 'order_auto_cancelled',
         title: 'Order Auto-Cancelled',
@@ -1139,7 +1207,7 @@ const cancelExpiredOrders = async () => {
         relatedModel: 'Order'
       });
 
-      await Notification.create({
+      await notify({
         recipient: order.seller._id,
         type: 'order_auto_cancelled',
         title: 'Order Auto-Cancelled',

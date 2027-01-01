@@ -4,17 +4,44 @@ const Job = require('../models/Job');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const Order = require('../models/Order');
+const {
+  toSafeString, toInt, toNumber, isValidId, invalidId, sendServerError
+} = require('../utils/queryHelpers');
+
+// Public seller fields (no email/phone).
+const SELLER_FIELDS = 'name profile.avatar rating';
+const APPLICANT_FIELDS = 'name profile.avatar profile.skills profile.bio rating stats';
+// Job fields shown with a proposal (not other applicants' private messages).
+const JOB_FIELDS = 'title description budget budgetType deadline category skills status postedBy';
 
 // ────── Create Proposal ──────
 const createProposal = async (req, res) => {
   try {
-    const { jobId, coverLetter, proposedPrice, deliveryDays } = req.body;
+    const jobId = toSafeString(req.body.jobId);
+    const coverLetter = toSafeString(req.body.coverLetter, 10000).trim();
+    const proposedPrice = toNumber(req.body.proposedPrice);
+    const deliveryDays = toInt(req.body.deliveryDays, { def: NaN, min: 1, max: 365 });
     const sellerId = req.user.id;
 
+    if (!isValidId(jobId)) return invalidId(res, 'job id');
+    if (req.user.role !== 'seller') {
+      return res.status(403).json({ message: 'Only sellers can submit proposals' });
+    }
+    if (!coverLetter) {
+      return res.status(400).json({ message: 'Cover letter is required' });
+    }
+    if (!Number.isFinite(proposedPrice) || proposedPrice <= 0 || !Number.isFinite(deliveryDays)) {
+      return res.status(400).json({ message: 'A positive price and delivery days (1-365) are required' });
+    }
+
     // Validate job exists
-    const job = await Job.findById(jobId).populate('postedBy');
-    if (!job) {
+    const job = await Job.findById(jobId).populate('postedBy', 'name');
+    if (!job || !job.postedBy) {
       return res.status(404).json({ message: 'Job not found' });
+    }
+
+    if (job.status !== 'open') {
+      return res.status(400).json({ message: 'This job is no longer open' });
     }
 
     // Check if seller already applied
@@ -49,34 +76,37 @@ const createProposal = async (req, res) => {
       status: 'pending'
     });
 
-    // Update job proposals count
+    // Update job proposals count (plain counter + ObjectId array: atomic update is fine)
     await Job.findByIdAndUpdate(jobId, {
       $inc: { 'stats.proposals': 1 },
       $push: { proposals: proposal._id }
     });
 
     // Create notification for buyer
-    const seller = await User.findById(sellerId);
-    const notification = await Notification.create({
-      recipient: job.postedBy._id,
-      type: 'new_proposal',
-      title: 'New proposal received',
-      message: `${seller.name} submitted a proposal for "${job.title}"`,
-      relatedId: proposal._id,
-      relatedModel: 'Proposal'
-    });
+    try {
+      const seller = await User.findById(sellerId).select('name');
+      const notification = await Notification.create({
+        recipient: job.postedBy._id,
+        type: 'new_proposal',
+        title: 'New proposal received',
+        message: `${seller ? seller.name : 'A freelancer'} submitted a proposal for "${job.title}"`,
+        relatedId: proposal._id,
+        relatedModel: 'Proposal'
+      });
 
-    // Emit socket notification
-    if (global.io) {
-      global.io.to(`user_${job.postedBy._id}`).emit('new_notification', notification);
+      // Emit socket notification
+      if (global.io) {
+        global.io.to(`user_${job.postedBy._id}`).emit('new_notification', notification);
+      }
+    } catch (notifErr) {
+      console.error('Error creating notification:', notifErr);
     }
 
-    await proposal.populate('seller', 'name profile.avatar rating');
+    await proposal.populate('seller', SELLER_FIELDS);
 
     res.status(201).json(proposal);
   } catch (err) {
-    console.error('Error in createProposal:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in createProposal');
   }
 };
 
@@ -85,6 +115,7 @@ const getJobProposals = async (req, res) => {
   try {
     const { jobId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(jobId)) return invalidId(res, 'job id');
 
     const job = await Job.findById(jobId);
     if (!job) {
@@ -97,13 +128,12 @@ const getJobProposals = async (req, res) => {
     }
 
     const proposals = await Proposal.find({ job: jobId })
-      .populate('seller', 'name email profile.avatar rating stats')
+      .populate('seller', APPLICANT_FIELDS)
       .sort({ appliedAt: -1 });
 
     res.json(proposals);
   } catch (err) {
-    console.error('Error in getJobProposals:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getJobProposals');
   }
 };
 
@@ -111,7 +141,9 @@ const getJobProposals = async (req, res) => {
 const getSellerProposals = async (req, res) => {
   try {
     const sellerId = req.user.id;
-    const { status, limit = 20, skip = 0 } = req.query;
+    const status = toSafeString(req.query.status, 50);
+    const limit = toInt(req.query.limit, { def: 20, min: 1, max: 100 });
+    const skip = toInt(req.query.skip, { def: 0, min: 0, max: 100000 });
 
     const query = { seller: sellerId };
     if (status) query.status = status;
@@ -120,8 +152,8 @@ const getSellerProposals = async (req, res) => {
       .populate('job', 'title budget deadline')
       .populate('seller', 'name profile.avatar')
       .sort({ appliedAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip));
+      .limit(limit)
+      .skip(skip);
 
     const total = await Proposal.countDocuments(query);
 
@@ -131,8 +163,7 @@ const getSellerProposals = async (req, res) => {
       hasMore: skip + limit < total
     });
   } catch (err) {
-    console.error('Error in getSellerProposals:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in getSellerProposals');
   }
 };
 
@@ -141,12 +172,13 @@ const acceptProposal = async (req, res) => {
   try {
     const { proposalId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(proposalId)) return invalidId(res, 'proposal id');
 
     const proposal = await Proposal.findById(proposalId)
-      .populate('job')
-      .populate('seller');
+      .populate('job', JOB_FIELDS)
+      .populate('seller', SELLER_FIELDS);
 
-    if (!proposal) {
+    if (!proposal || !proposal.job || !proposal.seller) {
       return res.status(404).json({ message: 'Proposal not found' });
     }
 
@@ -160,10 +192,17 @@ const acceptProposal = async (req, res) => {
     proposal.respondedAt = new Date();
     await proposal.save();
 
-    // Update related Order to active
+    // The updates below only touch plain fields (status, ids, dates), so atomic
+    // updates are fine.
+    // Update related Order to activated ('active' is not a valid Order status);
+    // the buyer then pays within 7 days, as in the other hiring flows.
     await Order.findOneAndUpdate(
       { job: proposal.job._id, seller: proposal.seller._id, status: 'pending' },
-      { status: 'active' }
+      {
+        status: 'activated',
+        activatedAt: new Date(),
+        paymentDeadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      }
     );
 
     // Update job status
@@ -180,7 +219,7 @@ const acceptProposal = async (req, res) => {
 
     // Reject other related orders (from other freelancers)
     await Order.updateMany(
-      { job: proposal.job._id, _id: { $ne: proposal._id }, status: 'pending' },
+      { job: proposal.job._id, seller: { $ne: proposal.seller._id }, status: 'pending' },
       { status: 'cancelled' }
     );
 
@@ -201,8 +240,7 @@ const acceptProposal = async (req, res) => {
 
     res.json(proposal);
   } catch (err) {
-    console.error('Error in acceptProposal:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in acceptProposal');
   }
 };
 
@@ -211,12 +249,13 @@ const rejectProposal = async (req, res) => {
   try {
     const { proposalId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(proposalId)) return invalidId(res, 'proposal id');
 
     const proposal = await Proposal.findById(proposalId)
-      .populate('job')
-      .populate('seller');
+      .populate('job', JOB_FIELDS)
+      .populate('seller', SELLER_FIELDS);
 
-    if (!proposal) {
+    if (!proposal || !proposal.job || !proposal.seller) {
       return res.status(404).json({ message: 'Proposal not found' });
     }
 
@@ -229,7 +268,7 @@ const rejectProposal = async (req, res) => {
     proposal.respondedAt = new Date();
     await proposal.save();
 
-    // Update related Order to cancelled
+    // Update related Order to cancelled (status only: atomic update is fine)
     await Order.findOneAndUpdate(
       { job: proposal.job._id, seller: proposal.seller._id, status: 'pending' },
       { status: 'cancelled' }
@@ -252,8 +291,7 @@ const rejectProposal = async (req, res) => {
 
     res.json(proposal);
   } catch (err) {
-    console.error('Error in rejectProposal:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in rejectProposal');
   }
 };
 
@@ -262,6 +300,7 @@ const withdrawProposal = async (req, res) => {
   try {
     const { proposalId } = req.params;
     const sellerId = req.user.id;
+    if (!isValidId(proposalId)) return invalidId(res, 'proposal id');
 
     const proposal = await Proposal.findById(proposalId);
     if (!proposal) {
@@ -281,8 +320,7 @@ const withdrawProposal = async (req, res) => {
 
     res.json(proposal);
   } catch (err) {
-    console.error('Error in withdrawProposal:', err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, 'Error in withdrawProposal');
   }
 };
 

@@ -3,13 +3,47 @@ const Meeting = require("../models/Meeting");
 const Conversation = require("../models/Conversation");
 const Message = require("../models/Message");
 const Notification = require("../models/Notification");
+const User = require("../models/User");
+const {
+  toSafeString, toInt, isValidId, invalidId, idOf, sendServerError,
+} = require("../utils/queryHelpers");
+
+const ALLOWED_DURATIONS = [15, 30, 60, 90, 120];
+
+/** Display name of the acting user (req.user only carries id/role). */
+async function actorName(userId) {
+  const user = await User.findById(userId).select("name");
+  return (user && user.name) || "Someone";
+}
+
+/** Participants other than `userId` (works for populated and plain ids). */
+const othersThan = (participants, userId) =>
+  participants.filter((p) => p && idOf(p) !== String(userId));
+
+const isMeetingParticipant = (meeting, userId) =>
+  meeting.participants.some((p) => idOf(p) === String(userId));
 
 // ────── Create Meeting ──────
 const createMeeting = async (req, res) => {
   try {
     const { conversationId } = req.params;
-    const { title, agenda, scheduledDate, duration, meetingType } = req.body;
+    const title = toSafeString(req.body.title, 200).trim();
+    const agenda = toSafeString(req.body.agenda, 5000).trim();
+    const scheduledDate = new Date(toSafeString(req.body.scheduledDate, 100));
+    const duration = toInt(req.body.duration, { def: NaN, min: 0, max: 1440 });
+    const meetingType = toSafeString(req.body.meetingType, 20);
     const userId = req.user.id;
+
+    if (!isValidId(conversationId)) return invalidId(res, "conversation id");
+    if (!title) {
+      return res.status(400).json({ message: "Meeting title is required" });
+    }
+    if (Number.isNaN(scheduledDate.getTime())) {
+      return res.status(400).json({ message: "A valid scheduled date is required" });
+    }
+    if (!ALLOWED_DURATIONS.includes(duration)) {
+      return res.status(400).json({ message: `Duration must be one of ${ALLOWED_DURATIONS.join(", ")} minutes` });
+    }
 
     // Verify conversation exists and user is participant
     const conversation = await Conversation.findById(conversationId);
@@ -28,7 +62,7 @@ const createMeeting = async (req, res) => {
       participants: conversation.participants,
       title,
       agenda,
-      scheduledDate: new Date(scheduledDate),
+      scheduledDate,
       duration,
       meetingType: meetingType || "video",
     });
@@ -47,16 +81,15 @@ const createMeeting = async (req, res) => {
 
     // Send notifications to other participants
     const io = req.app.get("io");
-    const otherParticipants = conversation.participants.filter(
-      (p) => p.toString() !== userId
-    );
+    const otherParticipants = othersThan(conversation.participants, userId);
+    const name = await actorName(userId);
 
     for (const participantId of otherParticipants) {
       await Notification.create({
         recipient: participantId,
         type: "meeting_invite",
         title: "New Meeting Invitation",
-        message: `${req.user.name} invited you to: ${title}`,
+        message: `${name} invited you to: ${title}`,
         relatedId: meeting._id,
         relatedModel: "Meeting",
       });
@@ -71,8 +104,7 @@ const createMeeting = async (req, res) => {
 
     res.status(201).json(meeting);
   } catch (err) {
-    console.error("Error creating meeting:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error creating meeting");
   }
 };
 
@@ -80,8 +112,9 @@ const createMeeting = async (req, res) => {
 const getMeetings = async (req, res) => {
   try {
     const { conversationId } = req.params;
-    const { status } = req.query;
+    const status = toSafeString(req.query.status, 50);
     const userId = req.user.id;
+    if (!isValidId(conversationId)) return invalidId(res, "conversation id");
 
     // Verify user is participant
     const conversation = await Conversation.findById(conversationId);
@@ -102,8 +135,7 @@ const getMeetings = async (req, res) => {
 
     res.json(meetings);
   } catch (err) {
-    console.error("Error fetching meetings:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error fetching meetings");
   }
 };
 
@@ -120,14 +152,13 @@ const getUpcomingMeetings = async (req, res) => {
     })
       .populate("createdBy", "name profile.avatar")
       .populate("participants", "name profile.avatar")
-      .populate("conversationId")
+      .populate("conversationId", "participants orderId gigId jobId lastMessage updatedAt")
       .sort({ scheduledDate: 1 })
       .limit(20);
 
     res.json(meetings);
   } catch (err) {
-    console.error("Error fetching upcoming meetings:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error fetching upcoming meetings");
   }
 };
 
@@ -136,13 +167,14 @@ const acceptMeeting = async (req, res) => {
   try {
     const { meetingId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(meetingId)) return invalidId(res, "meeting id");
 
     const meeting = await Meeting.findById(meetingId);
     if (!meeting) {
       return res.status(404).json({ message: "Meeting not found" });
     }
 
-    if (!meeting.participants.some((p) => p.toString() === userId)) {
+    if (!isMeetingParticipant(meeting, userId)) {
       return res.status(403).json({ message: "Unauthorized" });
     }
 
@@ -183,16 +215,16 @@ const acceptMeeting = async (req, res) => {
 
     // Notify other participants
     const io = req.app.get("io");
-    const otherParticipants = meeting.participants.filter(
-      (p) => p.toString() !== userId
-    );
+    const otherParticipants = othersThan(meeting.participants, userId);
+    const name = await actorName(userId);
 
-    for (const participantId of otherParticipants) {
+    for (const participant of otherParticipants) {
+      const participantId = idOf(participant);
       await Notification.create({
         recipient: participantId,
         type: "meeting_accepted",
         title: "Meeting Accepted",
-        message: `${req.user.name} accepted the meeting: ${meeting.title}`,
+        message: `${name} accepted the meeting: ${meeting.title}`,
         relatedId: meeting._id,
         relatedModel: "Meeting",
       });
@@ -204,8 +236,7 @@ const acceptMeeting = async (req, res) => {
 
     res.json(meeting);
   } catch (err) {
-    console.error("Error accepting meeting:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error accepting meeting");
   }
 };
 
@@ -213,15 +244,16 @@ const acceptMeeting = async (req, res) => {
 const declineMeeting = async (req, res) => {
   try {
     const { meetingId } = req.params;
-    const { reason } = req.body;
+    const reason = toSafeString(req.body.reason, 1000).trim();
     const userId = req.user.id;
+    if (!isValidId(meetingId)) return invalidId(res, "meeting id");
 
     const meeting = await Meeting.findById(meetingId);
     if (!meeting) {
       return res.status(404).json({ message: "Meeting not found" });
     }
 
-    if (!meeting.participants.some((p) => p.toString() === userId)) {
+    if (!isMeetingParticipant(meeting, userId)) {
       return res.status(403).json({ message: "Unauthorized" });
     }
 
@@ -238,7 +270,7 @@ const declineMeeting = async (req, res) => {
         userId: userId,
         status: "declined",
         respondedAt: new Date(),
-        reason,
+        reason: reason || undefined,
       });
     }
 
@@ -258,16 +290,15 @@ const declineMeeting = async (req, res) => {
 
     // Notify other participants
     const io = req.app.get("io");
-    const otherParticipants = meeting.participants.filter(
-      (p) => p.toString() !== userId
-    );
+    const otherParticipants = othersThan(meeting.participants, userId);
+    const name = await actorName(userId);
 
     for (const participantId of otherParticipants) {
       await Notification.create({
         recipient: participantId,
         type: "meeting_declined",
         title: "Meeting Declined",
-        message: `${req.user.name} declined the meeting: ${meeting.title}`,
+        message: `${name} declined the meeting: ${meeting.title}`,
         relatedId: meeting._id,
         relatedModel: "Meeting",
       });
@@ -279,8 +310,7 @@ const declineMeeting = async (req, res) => {
 
     res.json(meeting);
   } catch (err) {
-    console.error("Error declining meeting:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error declining meeting");
   }
 };
 
@@ -289,13 +319,14 @@ const startMeeting = async (req, res) => {
   try {
     const { meetingId } = req.params;
     const userId = req.user.id;
+    if (!isValidId(meetingId)) return invalidId(res, "meeting id");
 
     const meeting = await Meeting.findById(meetingId);
     if (!meeting) {
       return res.status(404).json({ message: "Meeting not found" });
     }
 
-    if (!meeting.participants.some((p) => p.toString() === userId)) {
+    if (!isMeetingParticipant(meeting, userId)) {
       return res.status(403).json({ message: "Unauthorized" });
     }
 
@@ -316,16 +347,16 @@ const startMeeting = async (req, res) => {
 
     // Notify other participants
     const io = req.app.get("io");
-    const otherParticipants = meeting.participants.filter(
-      (p) => p.toString() !== userId
-    );
+    const otherParticipants = othersThan(meeting.participants, userId);
+    const name = await actorName(userId);
 
-    for (const participantId of otherParticipants) {
+    for (const participant of otherParticipants) {
+      const participantId = idOf(participant);
       await Notification.create({
         recipient: participantId,
         type: "meeting_started",
         title: "Meeting Started",
-        message: `${req.user.name} started the meeting: ${meeting.title}`,
+        message: `${name} started the meeting: ${meeting.title}`,
         relatedId: meeting._id,
         relatedModel: "Meeting",
       });
@@ -340,8 +371,7 @@ const startMeeting = async (req, res) => {
 
     res.json(meeting);
   } catch (err) {
-    console.error("Error starting meeting:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error starting meeting");
   }
 };
 
@@ -349,21 +379,22 @@ const startMeeting = async (req, res) => {
 const endMeeting = async (req, res) => {
   try {
     const { meetingId } = req.params;
-    const { notes } = req.body;
+    const notes = toSafeString(req.body.notes, 10000).trim();
     const userId = req.user.id;
+    if (!isValidId(meetingId)) return invalidId(res, "meeting id");
 
     const meeting = await Meeting.findById(meetingId);
     if (!meeting) {
       return res.status(404).json({ message: "Meeting not found" });
     }
 
-    if (!meeting.participants.some((p) => p.toString() === userId)) {
+    if (!isMeetingParticipant(meeting, userId)) {
       return res.status(403).json({ message: "Unauthorized" });
     }
 
     meeting.endedAt = new Date();
     meeting.status = "completed";
-    if (notes) meeting.notes = notes;
+    if (notes) meeting.notes = notes; // encrypted by save()
 
     // Calculate actual duration
     if (meeting.startedAt) {
@@ -396,8 +427,7 @@ const endMeeting = async (req, res) => {
 
     res.json(meeting);
   } catch (err) {
-    console.error("Error ending meeting:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error ending meeting");
   }
 };
 
@@ -405,8 +435,9 @@ const endMeeting = async (req, res) => {
 const cancelMeeting = async (req, res) => {
   try {
     const { meetingId } = req.params;
-    const { reason } = req.body;
+    const reason = toSafeString(req.body.reason, 1000).trim();
     const userId = req.user.id;
+    if (!isValidId(meetingId)) return invalidId(res, "meeting id");
 
     const meeting = await Meeting.findById(meetingId);
     if (!meeting) {
@@ -420,6 +451,8 @@ const cancelMeeting = async (req, res) => {
     }
 
     meeting.status = "cancelled";
+    meeting.cancelledBy = userId;
+    if (reason) meeting.cancellationReason = reason; // encrypted by save()
     await meeting.save();
 
     // Create system message
@@ -434,13 +467,14 @@ const cancelMeeting = async (req, res) => {
 
     // Notify participants
     const io = req.app.get("io");
+    const name = await actorName(userId);
     for (const participantId of meeting.participants) {
       if (participantId.toString() !== userId) {
         await Notification.create({
           recipient: participantId,
           type: "meeting_cancelled",
           title: "Meeting Cancelled",
-          message: `${req.user.name} cancelled the meeting: ${meeting.title}`,
+          message: `${name} cancelled the meeting: ${meeting.title}`,
           relatedId: meeting._id,
           relatedModel: "Meeting",
         });
@@ -453,8 +487,7 @@ const cancelMeeting = async (req, res) => {
 
     res.json(meeting);
   } catch (err) {
-    console.error("Error cancelling meeting:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error cancelling meeting");
   }
 };
 
@@ -462,15 +495,20 @@ const cancelMeeting = async (req, res) => {
 const proposeNewTime = async (req, res) => {
   try {
     const { meetingId } = req.params;
-    const { proposedTime, reason } = req.body;
+    const proposedTime = new Date(toSafeString(req.body.proposedTime, 100));
+    const reason = toSafeString(req.body.reason, 1000).trim();
     const userId = req.user.id;
+    if (!isValidId(meetingId)) return invalidId(res, "meeting id");
+    if (Number.isNaN(proposedTime.getTime())) {
+      return res.status(400).json({ message: "A valid proposed time is required" });
+    }
 
     const meeting = await Meeting.findById(meetingId);
     if (!meeting) {
       return res.status(404).json({ message: "Meeting not found" });
     }
 
-    if (!meeting.participants.some((p) => p.toString() === userId)) {
+    if (!isMeetingParticipant(meeting, userId)) {
       return res.status(403).json({ message: "Unauthorized" });
     }
 
@@ -483,7 +521,7 @@ const proposeNewTime = async (req, res) => {
       userId,
       status: "tentative",
       respondedAt: new Date(),
-      proposedTime: new Date(proposedTime),
+      proposedTime,
       reason: reason || "Proposed new time",
     };
 
@@ -498,9 +536,7 @@ const proposeNewTime = async (req, res) => {
     await meeting.populate("participants", "name profile.avatar");
 
     // Create system message
-    const messageText = `${req.user.name} proposed a new time: ${new Date(
-      proposedTime
-    ).toLocaleString()}`;
+    const messageText = `${await actorName(userId)} proposed a new time: ${proposedTime.toLocaleString()}`;
 
     await Message.create({
       conversationId: meeting.conversationId,
@@ -511,9 +547,7 @@ const proposeNewTime = async (req, res) => {
 
     // Notify participants
     const io = req.app.get("io");
-    const otherParticipants = meeting.participants.filter(
-      (p) => p._id.toString() !== userId
-    );
+    const otherParticipants = othersThan(meeting.participants, userId);
 
     for (const participant of otherParticipants) {
       await Notification.create({
@@ -536,8 +570,7 @@ const proposeNewTime = async (req, res) => {
 
     res.json(meeting);
   } catch (err) {
-    console.error("Error proposing new time:", err);
-    res.status(500).json({ message: err.message });
+    return sendServerError(res, err, "Error proposing new time");
   }
 };
 

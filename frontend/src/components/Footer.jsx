@@ -41,7 +41,7 @@ export default function Footer() {
               to="/security"
               className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-800 transition-colors hover:bg-brand-100"
             >
-              <ShieldCheck size={16} aria-hidden="true" /> How we protect your data
+              <ShieldCheck size={16} aria-hidden="true" /> How we protect you
             </Link>
           </div>
 

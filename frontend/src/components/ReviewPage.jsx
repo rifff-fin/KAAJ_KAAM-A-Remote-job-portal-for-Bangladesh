@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import API from '../api';
-import { Star, MessageSquare, User } from 'lucide-react';
+import { Star, ArrowLeft, Package, ThumbsUp, ThumbsDown, Send } from 'lucide-react';
 import { getUser } from '../utils/auth';
+import { Alert, Avatar, Button, Card, EmptyState, LoadingState, Page, PageHeader, Textarea, cn } from './ui';
 
 export default function ReviewPage() {
   const { orderId } = useParams();
@@ -149,312 +150,231 @@ export default function ReviewPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-gray-500">
-        Loading order details...
-      </div>
+      <Page size="sm">
+        <LoadingState label="Loading order details..." />
+      </Page>
     );
   }
 
   if (!order) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-gray-500 mb-4">Order not found</p>
-          <button
-            onClick={() => navigate('/orders')}
-            className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
-          >
-            Back to Orders
-          </button>
-        </div>
-      </div>
+      <Page size="sm">
+        <Card>
+          <EmptyState
+            icon={<Package size={26} />}
+            title="Order not found"
+            action={<Button onClick={() => navigate('/orders')} leftIcon={<ArrowLeft size={16} />}>Back to Orders</Button>}
+          />
+        </Card>
+      </Page>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-gray-100 p-5">
-      <div className="max-w-3xl mx-auto">
-        
-        {/* Header */}
-        <div className="mb-8">
-          <button
-            onClick={() => navigate('/orders')}
-            className="text-blue-500 hover:text-blue-600 mb-4"
-          >
-            ← Back to Orders
-          </button>
-          <h1 className="text-3xl font-bold text-gray-800">Leave a Review</h1>
-          <p className="text-sm text-gray-500 mt-2">Share your experience with this order</p>
-        </div>
+  const categoryFields = userRole === 'seller'
+    ? [
+        { key: 'clientBehavior', label: 'Client Behavior' },
+        { key: 'clearInstructions', label: 'Clear Instructions' },
+        { key: 'communication', label: 'Communication' },
+        { key: 'paymentOnTime', label: 'Payment on Time' }
+      ]
+    : [
+        { key: 'communication', label: 'Communication' },
+        { key: 'quality', label: 'Quality of Work' },
+        { key: 'timeliness', label: 'Timeliness' },
+        { key: 'professionalism', label: 'Professionalism' }
+      ];
 
-        {/* Order Summary Card */}
-        <div className="bg-white rounded-xl p-6 shadow mb-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <p className="text-xs text-gray-400 uppercase">Order</p>
-              <p className="font-semibold text-gray-800">{order.title}</p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-400 uppercase">Price</p>
-              <p className="font-semibold text-gray-800">৳{order.price}</p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-400 uppercase">
-                {userRole === 'buyer' ? 'Seller' : 'Buyer'}
-              </p>
-              <div className="flex items-center gap-2 mt-1">
-                {reviewee?.profile?.avatar ? (
-                  <img
-                    src={reviewee.profile.avatar}
-                    alt={reviewee.name}
-                    className="w-6 h-6 rounded-full object-cover"
-                  />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center text-xs text-white">
-                    {reviewee?.name?.charAt(0) || 'U'}
-                  </div>
-                )}
-                <p className="font-semibold text-gray-800">{reviewee?.name}</p>
-              </div>
+  return (
+    <Page size="sm">
+      {/* Header */}
+      <button
+        onClick={() => navigate('/orders')}
+        className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-ink-muted transition-colors hover:text-brand-700"
+      >
+        <ArrowLeft size={16} /> Back to Orders
+      </button>
+      <PageHeader
+        eyebrow="Review"
+        title="Leave a review"
+        subtitle="Share your experience with this order"
+      />
+
+      {/* Order Summary Card */}
+      <Card padding="sm" className="mb-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wider text-ink-subtle">Order</p>
+            <p className="mt-0.5 truncate font-semibold text-ink">{order.title}</p>
+          </div>
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wider text-ink-subtle">Price</p>
+            <p className="mt-0.5 font-display font-bold text-ink">৳{order.price}</p>
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wider text-ink-subtle">
+              {userRole === 'buyer' ? 'Seller' : 'Buyer'}
+            </p>
+            <div className="mt-1 flex items-center gap-2">
+              <Avatar src={reviewee?.profile?.avatar} name={reviewee?.name || 'U'} size="xs" />
+              <p className="truncate font-semibold text-ink">{reviewee?.name}</p>
             </div>
           </div>
         </div>
+      </Card>
 
-        {/* Review Form */}
-        <div className="bg-white rounded-xl p-8 shadow">
-          <form onSubmit={handleSubmit} className="space-y-8">
+      {/* Review Form */}
+      <Card>
+        <form onSubmit={handleSubmit} className="space-y-7">
 
-            {/* Success Message */}
-            {success && (
-              <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex gap-3">
-                <div className="text-green-600">✓</div>
-                <div>
-                  <p className="font-semibold text-green-800">Review submitted!</p>
-                  <p className="text-sm text-green-700">Redirecting to profile...</p>
-                </div>
-              </div>
-            )}
+          {/* Success Message */}
+          {success && (
+            <Alert variant="success" title="Review submitted!">Redirecting to profile...</Alert>
+          )}
 
-            {/* Error Message */}
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex gap-3">
-                <div className="text-red-600">!</div>
-                <div>
-                  <p className="font-semibold text-red-800">Error</p>
-                  <p className="text-sm text-red-700">{error}</p>
-                </div>
-              </div>
-            )}
+          {/* Error Message */}
+          {error && (
+            <Alert variant="error" title="Error">{error}</Alert>
+          )}
 
-            {/* Overall Rating */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-4">
-                Overall Rating *
-              </label>
-              <div className="flex gap-4 items-center">
-                <div className="flex gap-2">
-                  {[1, 2, 3, 4, 5].map(star => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setRating(star)}
-                      className="focus:outline-none transition"
-                    >
-                      <Star
-                        size={32}
-                        className={`${
-                          star <= rating
-                            ? 'fill-yellow-400 text-yellow-400'
-                            : 'text-gray-300'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-                <div className="text-2xl font-bold text-gray-800">{rating}.0</div>
-              </div>
-            </div>
-
-            {/* Category Ratings */}
-            <div className="border-t pt-6">
-              <h3 className="text-sm font-semibold text-gray-900 mb-4">
-                {userRole === 'seller' ? 'Rate Your Client' : 'Rate Your Service Provider'}
-              </h3>
-              <div className="space-y-5">
-                {userRole === 'seller' ? (
-                  // Freelancer reviewing a client
-                  <>
-                    {[
-                      { key: 'clientBehavior', label: 'Client Behavior' },
-                      { key: 'clearInstructions', label: 'Clear Instructions' },
-                      { key: 'communication', label: 'Communication' },
-                      { key: 'paymentOnTime', label: 'Payment on Time' }
-                    ].map(({ key, label }) => (
-                      <div key={key}>
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="text-sm text-gray-700">{label}</label>
-                          <span className="text-sm font-semibold text-gray-800">
-                            {categories[key]}.0
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min="1"
-                          max="5"
-                          value={categories[key]}
-                          onChange={(e) => handleCategoryChange(key, e.target.value)}
-                          className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-500"
-                        />
-                        <div className="flex gap-2 mt-2">
-                          {[1, 2, 3, 4, 5].map(star => (
-                            <Star
-                              key={star}
-                              size={16}
-                              className={
-                                star <= categories[key]
-                                  ? 'fill-blue-500 text-blue-500'
-                                  : 'text-gray-300'
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </>
-                ) : (
-                  // Buyer reviewing a freelancer
-                  <>
-                    {[
-                      { key: 'communication', label: 'Communication' },
-                      { key: 'quality', label: 'Quality of Work' },
-                      { key: 'timeliness', label: 'Timeliness' },
-                      { key: 'professionalism', label: 'Professionalism' }
-                    ].map(({ key, label }) => (
-                      <div key={key}>
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="text-sm text-gray-700">{label}</label>
-                          <span className="text-sm font-semibold text-gray-800">
-                            {categories[key]}.0
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min="1"
-                          max="5"
-                          value={categories[key]}
-                          onChange={(e) => handleCategoryChange(key, e.target.value)}
-                          className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-500"
-                        />
-                        <div className="flex gap-2 mt-2">
-                          {[1, 2, 3, 4, 5].map(star => (
-                            <Star
-                              key={star}
-                              size={16}
-                              className={
-                                star <= categories[key]
-                                  ? 'fill-blue-500 text-blue-500'
-                                  : 'text-gray-300'
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Recommendation for Freelancers */}
-            {userRole === 'seller' && (
-              <div className="border-t pt-6">
-                <label className="block text-sm font-semibold text-gray-900 mb-4">
-                  Would you recommend this client? *
-                </label>
-                <div className="flex gap-4">
+          {/* Overall Rating */}
+          <fieldset>
+            <legend className="mb-3 text-sm font-semibold text-ink">
+              Overall rating <span className="text-accent-600">*</span>
+            </legend>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex gap-1">
+                {[1, 2, 3, 4, 5].map(star => (
                   <button
+                    key={star}
                     type="button"
-                    onClick={() => setRecommendation(true)}
-                    className={`flex-1 px-6 py-3 rounded-lg font-semibold transition ${
-                      recommendation === true
-                        ? 'bg-green-500 text-white border-2 border-green-600'
-                        : 'bg-gray-100 text-gray-700 border-2 border-gray-300 hover:bg-gray-200'
-                    }`}
+                    onClick={() => setRating(star)}
+                    aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                    aria-pressed={star === rating}
+                    className="rounded-md p-0.5 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                   >
-                    ✓ Yes, Recommend
+                    <Star
+                      size={32}
+                      className={star <= rating ? 'fill-amber-400 text-amber-400' : 'text-line-strong'}
+                    />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setRecommendation(false)}
-                    className={`flex-1 px-6 py-3 rounded-lg font-semibold transition ${
-                      recommendation === false
-                        ? 'bg-red-500 text-white border-2 border-red-600'
-                        : 'bg-gray-100 text-gray-700 border-2 border-gray-300 hover:bg-gray-200'
-                    }`}
-                  >
-                    ✗ Don't Recommend
-                  </button>
-                </div>
+                ))}
               </div>
-            )}
-
-            {/* Comment */}
-            <div className="border-t pt-6">
-              <label className="block text-sm font-semibold text-gray-900 mb-2">
-                Your Review Comment *
-              </label>
-              <p className="text-xs text-gray-500 mb-3">
-                Share specific details about your experience. Minimum 10 characters.
-              </p>
-              <textarea
-                value={comment}
-                onChange={(e) => {
-                  setComment(e.target.value);
-                  setError('');
-                }}
-                placeholder="Tell others about your experience with this order..."
-                className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-                rows="5"
-              />
-              <p className="text-xs text-gray-500 mt-2">
-                {comment.length} characters (minimum 10)
-              </p>
+              <div className="font-display text-2xl font-bold text-ink tabular-nums">{rating}.0</div>
             </div>
+          </fieldset>
 
-            {/* Anonymous Option */}
-            <div className="border-t pt-6 flex items-center gap-3">
-              <input
-                type="checkbox"
-                id="anonymous"
-                checked={isAnonymous}
-                onChange={(e) => setIsAnonymous(e.target.checked)}
-                className="w-4 h-4 accent-blue-500 cursor-pointer"
-              />
-              <label htmlFor="anonymous" className="text-sm text-gray-700 cursor-pointer">
-                Post this review anonymously
-              </label>
+          {/* Category Ratings */}
+          <div className="border-t border-line pt-6">
+            <h3 className="mb-4 text-sm font-semibold text-ink">
+              {userRole === 'seller' ? 'Rate Your Client' : 'Rate Your Service Provider'}
+            </h3>
+            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              {categoryFields.map(({ key, label }) => (
+                <div key={key}>
+                  <div className="mb-2 flex items-center justify-between">
+                    <label htmlFor={`cat-${key}`} className="text-sm text-ink-muted">{label}</label>
+                    <span className="flex items-center gap-1 text-sm font-semibold text-ink tabular-nums">
+                      <Star size={14} className="fill-amber-400 text-amber-400" />
+                      {categories[key]}.0
+                    </span>
+                  </div>
+                  <input
+                    id={`cat-${key}`}
+                    type="range"
+                    min="1"
+                    max="5"
+                    value={categories[key]}
+                    onChange={(e) => handleCategoryChange(key, e.target.value)}
+                    className="h-2 w-full cursor-pointer appearance-none rounded-full bg-surface-sunken accent-brand-600"
+                  />
+                  <div className="mt-1 flex justify-between px-0.5 text-[10px] text-ink-subtle" aria-hidden="true">
+                    {[1, 2, 3, 4, 5].map(n => <span key={n}>{n}</span>)}
+                  </div>
+                </div>
+              ))}
             </div>
+          </div>
 
-            {/* Submit Buttons */}
-            <div className="flex gap-3 pt-6 border-t">
-              <button
-                type="button"
-                onClick={() => navigate('/orders')}
-                className="flex-1 px-6 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting || success}
-                className="flex-1 px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {submitting ? 'Submitting...' : 'Submit Review'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
+          {/* Recommendation for Freelancers */}
+          {userRole === 'seller' && (
+            <fieldset className="border-t border-line pt-6">
+              <legend className="mb-3 text-sm font-semibold text-ink">
+                Would you recommend this client? <span className="text-accent-600">*</span>
+              </legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setRecommendation(true)}
+                  aria-pressed={recommendation === true}
+                  className={cn(
+                    'flex items-center justify-center gap-2 rounded-xl border-2 px-5 py-3 text-sm font-semibold transition-colors',
+                    recommendation === true
+                      ? 'border-brand-600 bg-brand-50 text-brand-800'
+                      : 'border-line bg-white text-ink-muted hover:border-line-strong hover:text-ink'
+                  )}
+                >
+                  <ThumbsUp size={18} /> Yes, Recommend
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecommendation(false)}
+                  aria-pressed={recommendation === false}
+                  className={cn(
+                    'flex items-center justify-center gap-2 rounded-xl border-2 px-5 py-3 text-sm font-semibold transition-colors',
+                    recommendation === false
+                      ? 'border-accent-500 bg-accent-50 text-accent-800'
+                      : 'border-line bg-white text-ink-muted hover:border-line-strong hover:text-ink'
+                  )}
+                >
+                  <ThumbsDown size={18} /> Don't Recommend
+                </button>
+              </div>
+            </fieldset>
+          )}
+
+          {/* Comment */}
+          <div className="border-t border-line pt-6">
+            <Textarea
+              label="Your review"
+              required
+              value={comment}
+              onChange={(e) => {
+                setComment(e.target.value);
+                setError('');
+              }}
+              placeholder="Tell others about your experience with this order..."
+              className="resize-none"
+              rows={5}
+              hint={`Share specific details about your experience. ${comment.length} characters (minimum 10)`}
+            />
+          </div>
+
+          {/* Anonymous Option */}
+          <label htmlFor="anonymous" className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface-muted p-4">
+            <input
+              type="checkbox"
+              id="anonymous"
+              checked={isAnonymous}
+              onChange={(e) => setIsAnonymous(e.target.checked)}
+              className="mt-0.5 h-4 w-4 cursor-pointer rounded accent-brand-600"
+            />
+            <span>
+              <span className="block text-sm font-medium text-ink">Post this review anonymously</span>
+              <span className="block text-xs text-ink-subtle">Your name won't be shown next to the review.</span>
+            </span>
+          </label>
+
+          {/* Submit Buttons */}
+          <div className="flex flex-col-reverse gap-2 border-t border-line pt-6 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => navigate('/orders')}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={submitting} disabled={submitting || success} leftIcon={<Send size={16} />}>
+              {submitting ? 'Submitting...' : 'Submit Review'}
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </Page>
   );
 }

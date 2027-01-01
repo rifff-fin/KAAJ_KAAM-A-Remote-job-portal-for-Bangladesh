@@ -375,7 +375,7 @@ export default function GigDetails() {
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-subtle">About the seller</p>
             <div className="flex items-start gap-3">
               <Avatar
-                src={gig.seller?.profile?.avatar || `https://i.pravatar.cc/60?u=${gig.seller?.name}`}
+                src={gig.seller?.profile?.avatar}
                 name={gig.seller?.name}
                 size="lg"
               />

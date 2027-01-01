@@ -1,5 +1,6 @@
 // backend/models/Message.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const messageSchema = new mongoose.Schema({
   conversationId: {
@@ -77,5 +78,13 @@ const messageSchema = new mongoose.Schema({
 // Index for faster queries
 messageSchema.index({ conversationId: 1, createdAt: -1 });
 messageSchema.index({ sender: 1 });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+messageSchema.plugin(encryptedFields, {
+  collection: 'messages',
+  fields: {
+    text: 'rsa'
+  }
+});
 
 module.exports = mongoose.model('Message', messageSchema);

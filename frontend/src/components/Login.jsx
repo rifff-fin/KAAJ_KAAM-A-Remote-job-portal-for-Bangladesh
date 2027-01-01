@@ -16,6 +16,12 @@ import { minutesLabel, retryAfterSeconds, roleHome, safeNext } from './auth/redi
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Messages for redirects that end the session on purpose (?reason=…).
+const REASONS = {
+  'signed-out-everywhere': 'You were signed out of all devices.',
+  'session-key-rotated': 'The session key was rotated, which ended every session. Please sign in again.',
+};
+
 export default function Login() {
   const { completeLogin } = useAuth();
   const navigate = useNavigate();
@@ -24,9 +30,11 @@ export default function Login() {
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
-  const [alert, setAlert] = useState(
-    next ? { variant: 'info', message: 'Please sign in to continue.' } : null
-  );
+  const [alert, setAlert] = useState(() => {
+    const reason = REASONS[params.get('reason')];
+    if (reason) return { variant: 'info', message: reason };
+    return next ? { variant: 'info', message: 'Please sign in to continue.' } : null;
+  });
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState(null);
   const turnstileRef = useRef(null);

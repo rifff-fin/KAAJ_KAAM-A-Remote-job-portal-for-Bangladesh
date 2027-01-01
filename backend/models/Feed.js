@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const commentSchema = new mongoose.Schema({
   createdBy: {
@@ -71,5 +72,17 @@ feedSchema.virtual('commentCount').get(function() {
 // Ensure virtuals are included in JSON
 feedSchema.set('toJSON', { virtuals: true });
 feedSchema.set('toObject', { virtuals: true });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+feedSchema.plugin(encryptedFields, {
+  collection: 'feeds',
+  fields: {
+    body: 'rsa',
+    'comment[].body': 'rsa'
+  },
+  searchable: [
+    'body'
+  ]
+});
 
 module.exports = mongoose.model('Feed', feedSchema);

@@ -2,126 +2,127 @@
 const User = require('../models/User');
 const Deposit = require('../models/Deposit');
 const { sendEmail } = require('../services/emailService');
+const { toSafeString, isValidId } = require('../utils/queryHelpers');
+const {
+  MAX_TX_ATTEMPTS, issueTransactionOtp, checkTransactionOtp, exposeForDemo, publicTransaction
+} = require('../utils/transactionOtp');
 
-// Generate random 6-digit OTP
-const generateOTP = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-};
+const METHODS = ['bank', 'card', 'bkash', 'nagad'];
+const DETAIL_FIELDS = ['phoneNumber', 'transactionId', 'lastFourDigits', 'accountNumber'];
 
-// Request deposit (generates OTP)
+/** Only known detail fields, as short strings (they are encrypted on save). */
+function pickDetails(details) {
+  const out = {};
+  if (!details || typeof details !== 'object') return out;
+  for (const key of DETAIL_FIELDS) {
+    const value = toSafeString(details[key]).trim().slice(0, 64);
+    if (value) out[key] = value;
+  }
+  return out;
+}
+
+// Request deposit (sends a one-time code)
 exports.requestDeposit = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { amount, method, details } = req.body;
+    const amount = Number(req.body.amount);
+    const method = toSafeString(req.body.method);
 
-    // Validate amount
-    if (!amount || amount < 100) {
+    if (!Number.isFinite(amount) || amount < 100) {
       return res.status(400).json({ message: 'Minimum deposit amount is ৳100' });
     }
-
     if (amount > 100000) {
       return res.status(400).json({ message: 'Maximum deposit amount is ৳100,000' });
     }
-
-    // Validate method
-    if (!['bank', 'card', 'bkash', 'nagad'].includes(method)) {
+    if (!METHODS.includes(method)) {
       return res.status(400).json({ message: 'Invalid payment method' });
     }
 
-    // Generate OTP
-    const otp = generateOTP();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    // Create deposit request
-    const deposit = await Deposit.create({
+    const deposit = new Deposit({
       user: userId,
       amount,
       method,
-      details,
-      otp,
-      otpExpiry,
+      details: pickDetails(req.body.details),
       status: 'pending_otp'
     });
+    const code = issueTransactionOtp(deposit);
+    await deposit.save(); // payment details are encrypted here
 
-    // Send OTP via email
     try {
       const userDetails = await User.findById(userId).select('name email');
       if (userDetails) {
         await sendEmail(userDetails.email, 'deposit_otp', {
           userName: userDetails.name,
-          otp: otp,
-          amount: amount,
+          otp: code,
+          amount,
           method: method.toUpperCase()
         });
       }
     } catch (emailErr) {
       console.error('Error sending OTP email:', emailErr);
-      // Continue even if email fails
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       message: 'OTP sent to your registered email',
-      depositId: deposit._id
+      depositId: deposit._id,
+      ...exposeForDemo('deposit', deposit, code)
     });
   } catch (error) {
     console.error('Error in requestDeposit:', error);
-    res.status(500).json({ message: 'Failed to process deposit request' });
+    return res.status(500).json({ message: 'Failed to process deposit request' });
   }
 };
 
-// Verify OTP and complete deposit
+// Verify the code and complete the deposit
 exports.verifyDeposit = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { depositId, otp } = req.body;
+    const depositId = toSafeString(req.body.depositId);
+    const code = toSafeString(req.body.otp).trim();
 
-    if (!otp || otp.length !== 6) {
+    if (!/^\d{6}$/.test(code)) {
       return res.status(400).json({ message: 'Please provide a valid 6-digit OTP' });
     }
+    if (!isValidId(depositId)) {
+      return res.status(400).json({ message: 'Invalid deposit id' });
+    }
 
-    // Find deposit
-    const deposit = await Deposit.findOne({
-      _id: depositId,
-      user: userId,
-      status: 'pending_otp'
-    });
-
+    // Count the attempt first (atomically), so parallel guesses can't exceed the limit.
+    const deposit = await Deposit.findOneAndUpdate(
+      { _id: depositId, user: userId, status: 'pending_otp', otpAttempts: { $lt: MAX_TX_ATTEMPTS } },
+      { $inc: { otpAttempts: 1 } },
+      { new: true }
+    );
     if (!deposit) {
       return res.status(404).json({ message: 'Deposit request not found or already processed' });
     }
 
-    // Check OTP expiry
     if (new Date() > deposit.otpExpiry) {
-      deposit.status = 'expired';
-      deposit.failureReason = 'OTP expired';
-      await deposit.save();
+      await Deposit.updateOne({ _id: deposit._id, status: 'pending_otp' }, { $set: { status: 'expired', failureReason: 'OTP expired' } });
       return res.status(400).json({ message: 'OTP has expired. Please request a new deposit.' });
     }
 
-    // Verify OTP
-    if (deposit.otp !== otp) {
-      // Mark as failed after wrong OTP
-      deposit.status = 'failed';
-      deposit.failureReason = 'Invalid OTP';
-      await deposit.save();
-      return res.status(400).json({ message: 'Invalid OTP. Transaction failed.' });
+    if (!checkTransactionOtp(deposit, code)) {
+      const attemptsLeft = MAX_TX_ATTEMPTS - deposit.otpAttempts;
+      if (attemptsLeft <= 0) {
+        await Deposit.updateOne({ _id: deposit._id, status: 'pending_otp' }, { $set: { status: 'failed', failureReason: 'Too many wrong codes' } });
+        return res.status(400).json({ message: 'Invalid OTP. Transaction failed.', attemptsLeft: 0 });
+      }
+      return res.status(400).json({ message: `Invalid OTP. ${attemptsLeft} attempt(s) left.`, attemptsLeft });
     }
 
-    // Update user wallet balance
-    const user = await User.findByIdAndUpdate(
-      userId,
-      {
-        $inc: { 'wallet.balance': deposit.amount }
-      },
+    // Single use: only one request can move the deposit to "completed".
+    const completed = await Deposit.findOneAndUpdate(
+      { _id: deposit._id, status: 'pending_otp' },
+      { $set: { status: 'completed', completedAt: new Date() } },
       { new: true }
     );
+    if (!completed) {
+      return res.status(409).json({ message: 'This deposit was already processed' });
+    }
 
-    // Update deposit status
-    deposit.status = 'completed';
-    deposit.completedAt = new Date();
-    await deposit.save();
+    const user = await User.findByIdAndUpdate(userId, { $inc: { 'wallet.balance': deposit.amount } }, { new: true });
 
-    // Create notification
     try {
       const Notification = require('../models/Notification');
       await Notification.create({
@@ -136,27 +137,14 @@ exports.verifyDeposit = async (req, res) => {
       console.error('Error creating notification:', notifErr);
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       message: 'Money added successfully',
       newBalance: user.wallet.balance,
       amount: deposit.amount
     });
   } catch (error) {
     console.error('Error in verifyDeposit:', error);
-    
-    // Mark transaction as failed on error
-    try {
-      if (req.body.depositId) {
-        await Deposit.findByIdAndUpdate(req.body.depositId, {
-          status: 'failed',
-          failureReason: error.message || 'System error'
-        });
-      }
-    } catch (updateErr) {
-      console.error('Error updating failed deposit:', updateErr);
-    }
-    
-    res.status(500).json({ message: 'Failed to verify deposit' });
+    return res.status(500).json({ message: 'Failed to verify deposit' });
   }
 };
 
@@ -164,26 +152,27 @@ exports.verifyDeposit = async (req, res) => {
 exports.getDepositHistory = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { limit = 20, skip = 0 } = req.query;
+    const limit = Math.min(Math.max(parseInt(toSafeString(req.query.limit), 10) || 20, 1), 100);
+    const skip = Math.max(parseInt(toSafeString(req.query.skip), 10) || 0, 0);
 
-    const deposits = await Deposit.find({ 
+    const deposits = await Deposit.find({
       user: userId,
       status: { $in: ['completed', 'failed', 'cancelled'] }
     })
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip))
-      .select('-otp'); // Don't send OTP in response
+      .limit(limit)
+      .skip(skip)
+      .select('-otp -otpAttempts');
 
     const total = await Deposit.countDocuments({ user: userId });
 
-    res.status(200).json({
-      deposits,
+    return res.status(200).json({
+      deposits: deposits.map(publicTransaction),
       total,
-      hasMore: total > parseInt(skip) + deposits.length
+      hasMore: total > skip + deposits.length
     });
   } catch (error) {
     console.error('Error in getDepositHistory:', error);
-    res.status(500).json({ message: 'Failed to fetch deposit history' });
+    return res.status(500).json({ message: 'Failed to fetch deposit history' });
   }
 };

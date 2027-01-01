@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import API from '../api';
 import { useNavigate } from 'react-router-dom';
 import Toast from './Toast';
-import { FileImage, DollarSign, Clock, Tag, FileText, Sparkles } from 'lucide-react';
+import { FileImage, Wallet, Clock, FileText, Sparkles, Lock, UploadCloud, CheckCircle2 } from 'lucide-react';
+import { Button, Card, CardHeader, Input, Page, PageHeader, Select, Textarea } from './ui';
 
 export default function CreateGig() {
   const [form, setForm] = useState({
@@ -38,7 +39,7 @@ export default function CreateGig() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 py-12 px-4">
+    <Page size="sm">
       {/* Toast Notification */}
       {toast && (
         <Toast
@@ -48,173 +49,119 @@ export default function CreateGig() {
         />
       )}
 
-      <div className="max-w-3xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl mb-4 shadow-lg">
-            <Sparkles className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">Create New Gig</h1>
-          <p className="text-gray-600 text-lg">Share your expertise and start earning</p>
-        </div>
+      <PageHeader
+        eyebrow="For freelancers"
+        title="Create a new gig"
+        subtitle="Share your expertise and start earning"
+      />
 
-        {/* Form Card */}
-        <div className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-gray-100">
-          <form onSubmit={handleSubmit} className="space-y-8">
-            
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card>
+          <CardHeader icon={<FileText size={18} />} title="Overview" subtitle="Tell clients what you offer." />
+          <div className="space-y-5">
             {/* Gig Title */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                <FileText className="w-4 h-4 text-blue-500" />
-                Gig Title
-              </label>
-              <p className="text-sm text-gray-500 mb-2">Give your gig a catchy, descriptive title</p>
-              <input 
-                type="text"
-                placeholder="I will create a professional website for your business" 
-                value={form.title}
-                onChange={e => setForm({ ...form, title: e.target.value })} 
-                required 
-                className="w-full p-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none text-gray-900 placeholder-gray-400"
-              />
-            </div>
+            <Input
+              label="Gig title"
+              hint="Give your gig a catchy, descriptive title"
+              type="text"
+              placeholder="I will create a professional website for your business"
+              value={form.title}
+              onChange={e => setForm({ ...form, title: e.target.value })}
+              required
+            />
 
             {/* Description */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                <FileText className="w-4 h-4 text-blue-500" />
-                Description
-              </label>
-              <p className="text-sm text-gray-500 mb-2">Describe what you'll deliver and what makes your service unique</p>
-              <textarea 
-                placeholder="Provide a detailed description of your service, including what's included, your experience, and any special features..."
-                value={form.description}
-                className="w-full p-4 border border-gray-300 rounded-xl h-40 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none resize-none text-gray-900 placeholder-gray-400" 
-                onChange={e => setForm({ ...form, description: e.target.value })} 
-                required 
-              />
-            </div>
+            <Textarea
+              label="Description"
+              hint="Describe what you'll deliver and what makes your service unique"
+              rows={7}
+              placeholder="Provide a detailed description of your service, including what's included, your experience, and any special features..."
+              value={form.description}
+              onChange={e => setForm({ ...form, description: e.target.value })}
+              className="resize-y"
+              required
+            />
 
             {/* Category */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                <Tag className="w-4 h-4 text-blue-500" />
-                Category
-              </label>
-              <p className="text-sm text-gray-500 mb-2">Select the category that best fits your service</p>
-              <select 
-                value={form.category}
-                onChange={e => setForm({ ...form, category: e.target.value })} 
-                className="w-full p-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none text-gray-900 bg-white cursor-pointer"
-              >
-                <option value="web">Web Development</option>
-                <option value="design">Graphic Design</option>
-                <option value="writing">Writing</option>
-                <option value="video">Video Editing</option>
-              </select>
-            </div>
+            <Select
+              label="Category"
+              hint="Select the category that best fits your service"
+              value={form.category}
+              onChange={e => setForm({ ...form, category: e.target.value })}
+            >
+              <option value="web">Web Development</option>
+              <option value="design">Graphic Design</option>
+              <option value="writing">Writing</option>
+              <option value="video">Video Editing</option>
+            </Select>
+          </div>
+        </Card>
 
-            {/* Price and Delivery Time - Side by Side */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Price */}
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                  <DollarSign className="w-4 h-4 text-green-500" />
-                  Price (BDT)
-                </label>
-                <p className="text-sm text-gray-500 mb-2">Set your service price</p>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-medium">৳</span>
-                  <input 
-                    type="number" 
-                    placeholder="5000" 
-                    value={form.price}
-                    onChange={e => setForm({ ...form, price: e.target.value })} 
-                    required 
-                    className="w-full pl-10 pr-4 py-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none text-gray-900 placeholder-gray-400"
-                    min="0"
-                  />
-                </div>
-              </div>
+        <Card>
+          <CardHeader icon={<Wallet size={18} />} title="Pricing & delivery" />
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {/* Price */}
+            <Input
+              label="Price (BDT)"
+              hint="Set your service price"
+              type="number"
+              placeholder="5000"
+              value={form.price}
+              onChange={e => setForm({ ...form, price: e.target.value })}
+              min="0"
+              leftIcon={<span className="text-sm font-semibold text-ink-muted">৳</span>}
+              required
+            />
 
-              {/* Delivery Time */}
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                  <Clock className="w-4 h-4 text-orange-500" />
-                  Delivery Time
-                </label>
-                <p className="text-sm text-gray-500 mb-2">Estimated completion time</p>
-                <input 
-                  type="text"
-                  placeholder="e.g., 3 days" 
-                  value={form.deliveryTime}
-                  onChange={e => setForm({ ...form, deliveryTime: e.target.value })} 
-                  required 
-                  className="w-full p-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none text-gray-900 placeholder-gray-400"
-                />
-              </div>
-            </div>
+            {/* Delivery Time */}
+            <Input
+              label="Delivery time"
+              hint="Estimated completion time"
+              type="text"
+              placeholder="e.g., 3 days"
+              value={form.deliveryTime}
+              onChange={e => setForm({ ...form, deliveryTime: e.target.value })}
+              leftIcon={<Clock size={16} />}
+              required
+            />
+          </div>
+        </Card>
 
-            {/* Image Upload */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                <FileImage className="w-4 h-4 text-purple-500" />
-                Gig Image
-              </label>
-              <p className="text-sm text-gray-500 mb-2">Upload a high-quality image to showcase your service</p>
-              <div className="relative">
-                <input 
-                  type="file" 
-                  accept="image/*" 
-                  onChange={handleFileChange}
-                  className="hidden" 
-                  id="image-upload"
-                />
-                <label 
-                  htmlFor="image-upload" 
-                  className="flex items-center justify-center gap-3 w-full p-6 border-2 border-dashed border-gray-300 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all cursor-pointer group"
-                >
-                  <FileImage className="w-6 h-6 text-gray-400 group-hover:text-blue-500 transition-colors" />
-                  <div className="text-center">
-                    <p className="text-gray-700 font-medium group-hover:text-blue-600 transition-colors">
-                      {fileName || 'Click to upload image'}
-                    </p>
-                    <p className="text-sm text-gray-500 mt-1">PNG, JPG up to 10MB</p>
-                  </div>
-                </label>
-              </div>
-            </div>
+        <Card>
+          <CardHeader icon={<FileImage size={18} />} title="Gig image" subtitle="Upload a high-quality image to showcase your service" />
+          {/* Image Upload */}
+          <input
+            type="file"
+            accept="image/*"
+            onChange={handleFileChange}
+            className="peer sr-only"
+            id="image-upload"
+          />
+          <label
+            htmlFor="image-upload"
+            className="group flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-strong bg-surface-muted px-6 py-8 text-center transition-colors hover:border-brand-400 hover:bg-brand-50/60 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-ink-subtle shadow-card ring-1 ring-line transition-colors group-hover:text-brand-600">
+              {fileName ? <CheckCircle2 size={20} className="text-brand-600" /> : <UploadCloud size={20} />}
+            </span>
+            <span className="font-medium text-ink group-hover:text-brand-700">
+              {fileName || 'Click to upload image'}
+            </span>
+            <span className="text-xs text-ink-subtle">PNG, JPG up to 10MB</span>
+          </label>
+        </Card>
 
-            {/* Submit Button */}
-            <div className="pt-4">
-              <button 
-                type="submit" 
-                disabled={loading} 
-                className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-4 px-6 rounded-xl font-bold text-lg hover:from-blue-700 hover:to-blue-800 focus:ring-4 focus:ring-blue-300 transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <>
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    Creating...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-5 h-5" />
-                    Create Gig
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        {/* Helper Text */}
-        <div className="mt-6 text-center">
-          <p className="text-sm text-gray-500">
-            Need help? Check out our <a href="#" className="text-blue-600 hover:text-blue-700 font-medium">Seller Guidelines</a>
+        {/* Submit */}
+        <div className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-2 text-sm text-ink-muted">
+            <Lock size={15} className="shrink-0 text-brand-600" />
+            Your gig text is encrypted before it is stored.
           </p>
+          <Button type="submit" size="lg" loading={loading} leftIcon={<Sparkles size={18} />}>
+            {loading ? 'Creating...' : 'Create Gig'}
+          </Button>
         </div>
-      </div>
-    </div>
+      </form>
+    </Page>
   );
 }

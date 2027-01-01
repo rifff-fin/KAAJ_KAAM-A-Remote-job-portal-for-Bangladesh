@@ -5,6 +5,8 @@ const Notification = require('../models/Notification');
  */
 const createNotification = async ({ recipient, type, title, message, relatedId, relatedModel }) => {
   try {
+    // Model.create() runs save(), so title/message are encrypted at rest and the
+    // returned document (emitted below) holds plain text in memory.
     const notification = await Notification.create({
       recipient,
       type,

@@ -1,5 +1,6 @@
 // backend/models/Review.js
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const reviewSchema = new mongoose.Schema({
   order: {
@@ -56,5 +57,13 @@ const reviewSchema = new mongoose.Schema({
 reviewSchema.index({ reviewee: 1 });
 reviewSchema.index({ reviewer: 1 });
 reviewSchema.index({ order: 1 });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+reviewSchema.plugin(encryptedFields, {
+  collection: 'reviews',
+  fields: {
+    comment: 'rsa'
+  }
+});
 
 module.exports = mongoose.model('Review', reviewSchema);

@@ -13,6 +13,7 @@ import {
   Video,
   CalendarDays,
   Settings,
+  Shield,
   ShieldCheck,
   LayoutDashboard,
   ChevronDown,
@@ -197,15 +198,14 @@ export default function Navbar() {
     navigate("/login");
   };
 
-  // Helper to get avatar URL
-  const getAvatarUrl = (avatar, name) => {
+  // Helper to get avatar URL. With no uploaded avatar it returns null and the
+  // <Avatar> component draws initials locally (names never go to a third party).
+  const getAvatarUrl = (avatar) => {
     if (avatar) {
       if (avatar.startsWith("http")) return avatar;
       return `${API.defaults.baseURL}${avatar}`;
     }
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(
-      name || user?.name || "User"
-    )}&background=006A4E&color=fff&bold=true`;
+    return null;
   };
 
   const handleAcceptCall = async (call) => {
@@ -349,6 +349,12 @@ export default function Navbar() {
                   Orders
                 </NavLink>
               )}
+
+              {!user && (
+                <NavLink to="/security" className={navLinkClass}>
+                  How we protect you
+                </NavLink>
+              )}
             </div>
 
             {/* Search Bar - Desktop */}
@@ -363,7 +369,7 @@ export default function Navbar() {
               {/* BD Time */}
               {user && (
                 <div
-                  className="mr-1 hidden items-center gap-2 rounded-full border border-line bg-surface-muted px-3 py-1 xl:flex"
+                  className="mr-1 hidden items-center gap-2 rounded-full border border-line bg-surface-muted px-3 py-1 2xl:flex"
                   title="Bangladesh time (Asia/Dhaka)"
                 >
                   <span className="relative flex h-2 w-2">
@@ -633,7 +639,7 @@ export default function Navbar() {
                         name={user?.name}
                         size="sm"
                       />
-                      <span className="hidden max-w-[9rem] truncate text-sm font-medium text-ink xl:block">
+                      <span className="hidden max-w-[8rem] truncate text-sm font-medium text-ink 2xl:block">
                         {user?.name}
                       </span>
                       <ChevronDown
@@ -718,7 +724,7 @@ export default function Navbar() {
                               className={menuItemClass}
                               onClick={() => setUserMenuOpen(false)}
                             >
-                              <LayoutDashboard size={16} className="text-ink-subtle" />
+                              <Shield size={16} className="text-accent-600" />
                               <span>Admin console</span>
                             </Link>
                           )}
@@ -900,7 +906,7 @@ export default function Navbar() {
                       className={mobileLinkClass}
                       onClick={() => setMobileOpen(false)}
                     >
-                      <LayoutDashboard size={18} className="text-ink-subtle" />
+                      <Shield size={18} className="text-accent-600" />
                       Admin console
                     </NavLink>
                   )}
@@ -916,6 +922,17 @@ export default function Navbar() {
                     Log out
                   </button>
                 </>
+              )}
+
+              {!user && (
+                <NavLink
+                  to="/security"
+                  className={mobileLinkClass}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <ShieldCheck size={18} className="text-brand-600" />
+                  How we protect you
+                </NavLink>
               )}
 
               {!user && (

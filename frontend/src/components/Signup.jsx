@@ -18,6 +18,7 @@ import { errorMessage, errorStatus, fieldErrors } from './auth/errors';
 import { roleHome } from './auth/redirects';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BD_PHONE_RE = /^\+?8801[3-9]\d{8}$/; // same rule as the server
 
 const ROLES = [
   { value: 'buyer', title: 'Client', text: 'I want to hire freelancers', Icon: Briefcase },
@@ -96,10 +97,10 @@ export default function Signup() {
     const email = form.email.trim();
     const phone = form.phone.replace(/[\s-]/g, '');
     if (!name) e.name = 'Enter your full name';
-    else if (name.length > 80) e.name = 'Name must be at most 80 characters';
+    else if (name.length < 2 || name.length > 80) e.name = 'Name must be 2–80 characters';
     if (!email) e.email = 'Enter your email address';
     else if (!EMAIL_RE.test(email)) e.email = 'Enter a valid email address';
-    if (phone && !/^\+?\d{8,15}$/.test(phone)) e.phone = 'Enter a valid phone number, e.g. +8801712345678';
+    if (phone && !BD_PHONE_RE.test(phone)) e.phone = 'Use a Bangladeshi mobile number, e.g. +8801712345678';
     const pw = validatePassword(form.password, { email, name });
     if (pw) e.password = pw;
     if (!form.confirmPassword) e.confirmPassword = 'Re-enter your password';

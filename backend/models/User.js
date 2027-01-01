@@ -1,23 +1,43 @@
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
+const { emailIndex } = require('../security/blindIndex');
 
+// NOTE (CSE447): name/email/contact fields are stored ENCRYPTED, so they must not
+// have transforms such as `lowercase`, `trim` or `match` (those would run on the
+// ciphertext). Validation/normalisation happens in the controllers on plain text.
 const userSchema = new mongoose.Schema({
-  name: { 
-    type: String, 
-    required: [true, 'Name is required'],
-    trim: true
+  name: {
+    type: String,
+    required: [true, 'Name is required']
   },
-  email: { 
-    type: String, 
-    required: [true, 'Email is required'],
-    lowercase: true,
-    match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please provide a valid email']
+  email: {
+    type: String,
+    required: [true, 'Email is required']
   },
-  password: { 
-    type: String, 
-    required: [true, 'Password is required'],
-    minlength: 6,
+  // Blind index: HMAC(bidxKey, normalised email). Lets login find a user without
+  // decrypting every email. Unique, so the same email can't register twice.
+  emailIndex: {
+    type: String,
     select: false
   },
+  // PBKDF2-HMAC-SHA256 hash: "pbkdf2_sha256$iterations$salt$hash"
+  password: {
+    type: String,
+    required: [true, 'Password is required'],
+    select: false
+  },
+  passwordChangedAt: Date,
+  // Two-step authentication
+  twoFactor: {
+    method: { type: String, enum: ['email', 'totp'], default: 'email' },
+    totpSecret: { type: String, select: false },          // EC-ElGamal encrypted
+    pendingTotpSecret: { type: String, select: false },   // during enrolment
+    totpLastStep: { type: Number, default: 0, select: false }, // replay protection
+    totpEnabledAt: Date,
+    backupCodes: { type: [String], select: false }        // HMAC hashes, single use
+  },
+  failedLogins: { type: Number, default: 0, select: false },
+  lockedUntil: { type: Date, select: false },
   role: { 
     type: String, 
     enum: ['buyer', 'seller', 'admin'], 
@@ -173,9 +193,35 @@ const userSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-// Index for faster lookups
-userSchema.index({ email: 1 }, { unique: true });
+// Index for faster lookups (email is encrypted, so uniqueness is on the blind index)
+userSchema.index({ emailIndex: 1 }, { unique: true, sparse: true });
 userSchema.index({ role: 1 });
+
+// CSE447: who-you-are fields → EC-ElGamal; free text → RSA-OAEP; all HMAC-tagged.
+userSchema.plugin(encryptedFields, {
+  collection: 'users',
+  fields: {
+    name: 'ecg',
+    email: 'ecg',
+    'profile.name': 'ecg',
+    'profile.phone': 'ecg',
+    'profile.location': 'ecg',
+    'profile.website': 'ecg',
+    'profile.companyName': 'ecg',
+    'twoFactor.totpSecret': 'ecg',
+    'twoFactor.pendingTotpSecret': 'ecg',
+    'profile.bio': 'rsa',
+    'profile.experience[].title': 'rsa',
+    'profile.experience[].company': 'rsa',
+    'profile.experience[].description': 'rsa',
+    'profile.education[].degree': 'rsa',
+    'profile.education[].institute': 'rsa',
+    suspensionReason: 'rsa',
+    'reportedBy[].reason': 'rsa'
+  },
+  blindIndexes: { emailIndex: { from: 'email', compute: emailIndex } },
+  searchable: ['name', 'profile.name']
+});
 userSchema.index({ 'profile.skills': 1 });
 
 // Method to update last active

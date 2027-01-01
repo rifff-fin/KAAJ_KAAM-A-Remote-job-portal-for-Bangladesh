@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { 
-  User, Mail, MapPin, Phone, Globe, DollarSign, Star, 
-  Award, TrendingUp, Package, CheckCircle, XCircle, Edit2,
-  Camera, Briefcase, Clock, Calendar, MessageSquare, Shield,
-  Languages, GraduationCap, Building2, Flag, Ban, Share2,
-  BadgeCheck, Zap, ThumbsUp, AlertTriangle
+import {
+  User, MapPin, Phone, Globe, Wallet, Star, Award, TrendingUp, Package, CheckCircle, XCircle, Edit2,
+  Camera, Briefcase, Clock, Calendar, MessageSquare, Languages, GraduationCap, Building2, Flag, Ban, Share2,
+  BadgeCheck, Zap, ThumbsUp, UserPlus, UserCheck, Users, Plus, ArrowRight, Copy
 } from 'lucide-react';
-import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import API from '../api';
 import StatCard from './StatCard';
 import ReviewCard from './ReviewCard';
@@ -16,6 +14,7 @@ import ConfirmationModal from './ConfirmationModal';
 import FinancialStats from './FinancialStats';
 import { formatCurrency, formatDate, formatRating } from '../utils/formatters';
 import { getUser, updateStoredUser } from '../utils/auth';
+import { Avatar, Badge, Button, Card, CardHeader, EmptyState, EncryptedBadge, IconButton, Input, Modal, Page, Select, Skeleton, Tabs, Textarea, cn } from './ui';
 
 export default function Profile() {
   const { userId } = useParams();
@@ -297,7 +296,6 @@ export default function Profile() {
             headers: { 'Content-Type': 'multipart/form-data' }
           });
           if (avatarRes.data.success) {
-            console.log('Avatar updated successfully');
           }
         } catch (err) {
           console.error('Avatar upload error:', err);
@@ -419,16 +417,56 @@ export default function Profile() {
 
   if (!user) return null;
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="text-center">
-        <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-        <p className="text-gray-600">Loading profile...</p>
+    <Page>
+      <div className="space-y-6" aria-busy="true" aria-label="Loading profile">
+        <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-card">
+          <Skeleton className="h-32 w-full rounded-none sm:h-40" />
+          <div className="flex items-end gap-4 px-6 pb-6">
+            <Skeleton className="-mt-12 h-28 w-28 ring-4 ring-white" rounded="xl" />
+            <div className="flex-1 space-y-2 pb-2">
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-4 w-72 max-w-full" />
+            </div>
+          </div>
+        </div>
+        <Skeleton className="h-10 w-full" />
+        <div className="grid gap-4 md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" rounded="xl" />)}
+        </div>
       </div>
-    </div>
+    </Page>
   );
 
+  if (!profileUser) return (
+    <Page size="sm">
+      <Card>
+        <EmptyState
+          icon={<User size={26} />}
+          title="Profile not available"
+          description="We could not load this profile. It may not exist, or you may need to sign in again."
+        />
+      </Card>
+    </Page>
+  );
+
+  const profileTabs = [
+    { id: 'overview', label: 'Overview', icon: <User size={16} /> },
+    { id: 'posts', label: 'Posts', icon: <MessageSquare size={16} />, count: posts.length },
+    { id: 'portfolio', label: 'Portfolio', icon: <Briefcase size={16} /> },
+    { id: 'reviews', label: 'Reviews', icon: <Star size={16} />, count: reviews.length },
+    { id: 'stats', label: 'Stats', icon: <TrendingUp size={16} /> },
+  ];
+
+  const jobStatusVariant = (status) =>
+    ({ open: 'success', 'in-progress': 'info', completed: 'neutral' }[status] || 'neutral');
+
+  const availabilityDot =
+    profileUser.profile?.availability === 'available' ? 'bg-emerald-500' :
+    profileUser.profile?.availability === 'part-time' ? 'bg-amber-500' :
+    'bg-accent-500';
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 py-8">
+    <Page>
       {/* Toast Notification */}
       {toast && (
         <Toast
@@ -449,398 +487,330 @@ export default function Profile() {
         />
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Profile Header */}
-        <div className="bg-white rounded-2xl shadow-lg overflow-hidden mb-8">
-          <div className="h-48 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 relative">
-            <div className="absolute inset-0 bg-black opacity-20"></div>
-          </div>
-          
-          <div className="relative px-8 pb-8">
-            <div className="flex flex-col md:flex-row md:items-end md:justify-between -mt-20">
-              <div className="flex flex-col md:flex-row md:items-end gap-6">
-                <div className="relative group">
-                  <img
-                    src={profileUser?.profile?.avatar || `https://ui-avatars.com/api/?name=${profileUser?.name}&background=3b82f6&color=fff&size=128`}
-                    alt={profileUser?.name}
-                    className="w-32 h-32 rounded-2xl object-cover border-4 border-white shadow-xl"
-                  />
-                  {editMode && isOwnProfile && (
-                    <label className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 rounded-2xl cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Camera className="w-8 h-8 text-white" />
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={e => setForm({ ...form, avatar: e.target.files[0] })}
-                      />
-                    </label>
+      {/* Profile Header */}
+      <section className="mb-6 overflow-hidden rounded-2xl border border-line bg-white shadow-card">
+        <div className="relative h-28 bg-brand-700 sm:h-36">
+          <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(rgba(255,255,255,0.18)_1px,transparent_1px)] [background-size:18px_18px]" aria-hidden="true" />
+          <div className="absolute -bottom-16 -right-10 h-48 w-48 rounded-full bg-brand-500/40 blur-3xl" aria-hidden="true" />
+        </div>
+
+        <div className="relative px-5 pb-6 sm:px-8">
+          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
+              <div className="group relative -mt-14 w-fit sm:-mt-16">
+                <Avatar
+                  src={profileUser?.profile?.avatar}
+                  name={profileUser?.name}
+                  size="3xl"
+                  square
+                  imgClassName="!h-28 !w-28 sm:!h-32 sm:!w-32 ring-4 !ring-white shadow-raised"
+                />
+                {editMode && isOwnProfile && (
+                  <label className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl bg-ink/55 text-xs font-medium text-white opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                    <Camera className="h-6 w-6" />
+                    Change
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={e => setForm({ ...form, avatar: e.target.files[0] })}
+                    />
+                  </label>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 sm:pb-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                    <Link to={`/profile/${profileUser?.id || profileUser?._id}`} className="transition-colors hover:text-brand-700">
+                      {profileUser?.name}
+                    </Link>
+                  </h1>
+                  {profileUser?.isVerified && (
+                    <BadgeCheck className="h-6 w-6 text-brand-600" title="Verified Email" aria-label="Verified email" />
                   )}
+                  <Badge variant={profileUser?.role === 'seller' ? 'brand' : 'neutral'} size="md">
+                    {profileUser?.role === 'seller' ? 'Freelancer' : 'Client'}
+                  </Badge>
                 </div>
-                
-                <div className="mb-4 flex-1">
-                  <div className="flex items-center gap-3 mb-2">
-                    <h1 className="text-3xl font-bold text-gray-900">
-                      <Link to={`/profile/${profileUser?.id || profileUser?._id}`} className="hover:text-blue-600 transition">
-                        {profileUser?.name}
-                      </Link>
-                    </h1>
-                    {profileUser?.isVerified && (
-                      <BadgeCheck className="w-6 h-6 text-blue-600" title="Verified Email" />
-                    )}
-                  </div>
-                  
-                  <div className="flex flex-wrap items-center gap-4 text-gray-600 text-sm mb-3">
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-4 h-4" />
-                      {profileUser?.profile?.location || 'Bangladesh'}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Calendar className="w-4 h-4" />
-                      Member since {getMemberSince()}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-4 h-4" />
-                      {getLastActive()}
-                    </span>
-                    <span className="flex items-center gap-1 font-medium text-gray-900">
-                      {profileUser?.followers?.length || 0} Followers
-                    </span>
-                    <span className="flex items-center gap-1 font-medium text-gray-900">
-                      {profileUser?.following?.length || 0} Following
-                    </span>
-                    <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
-                      {profileUser?.role === 'seller' ? 'Freelancer' : 'Client'}
-                    </span>
-                  </div>
-                  
+
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted">
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4 text-ink-subtle" />
+                    {profileUser?.profile?.location || 'Bangladesh'}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="h-4 w-4 text-ink-subtle" />
+                    Member since {getMemberSince()}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="h-4 w-4 text-ink-subtle" />
+                    {getLastActive()}
+                  </span>
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+                  <span className="text-ink-muted"><strong className="font-semibold text-ink tabular-nums">{profileUser?.followers?.length || 0}</strong> Followers</span>
+                  <span className="text-ink-muted"><strong className="font-semibold text-ink tabular-nums">{profileUser?.following?.length || 0}</strong> Following</span>
                   {profileUser?.role === 'seller' && (
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="flex items-center gap-0.5" aria-hidden="true">
                         {[...Array(5)].map((_, i) => (
                           <Star
                             key={i}
-                            className={`w-5 h-5 ${
+                            className={cn(
+                              'h-4 w-4',
                               i < Math.round(profileUser.rating?.average || 0)
-                                ? 'fill-yellow-400 text-yellow-400'
-                                : 'text-gray-300'
-                            }`}
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-line-strong'
+                            )}
                           />
                         ))}
-                      </div>
-                      <span className="font-semibold text-gray-900">
+                      </span>
+                      <span className="font-semibold text-ink">
                         {formatRating(profileUser.rating?.average || 0)}
                       </span>
-                      <span className="text-gray-500">({profileUser.rating?.count || 0} reviews)</span>
-                    </div>
-                  )}
-
-                  {/* Badges */}
-                  {profileUser?.badges && profileUser.badges.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      {profileUser.badges.map((badge, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center gap-1 px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs font-medium"
-                          title={getBadgeName(badge.type)}
-                        >
-                          {getBadgeIcon(badge.type)}
-                          <span>{getBadgeName(badge.type)}</span>
-                        </div>
-                      ))}
-                    </div>
+                      <span className="text-ink-subtle">({profileUser.rating?.count || 0} reviews)</span>
+                    </span>
                   )}
                 </div>
-              </div>
-              
-              <div className="flex gap-3 flex-wrap">
-                {isOwnProfile ? (
-                  <button
-                    onClick={() => setEditMode(!editMode)}
-                    className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition shadow-md hover:shadow-lg"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                    {editMode ? 'Cancel' : 'Edit Profile'}
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      onClick={handleFollowToggle}
-                      className={`flex items-center gap-2 px-6 py-3 rounded-xl transition shadow-md hover:shadow-lg ${
-                        isFollowing
-                          ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                          : 'bg-blue-600 text-white hover:bg-blue-700'
-                      }`}
-                    >
-                      <User className="w-4 h-4" />
-                      {isFollowing ? 'Following' : 'Follow'}
-                    </button>
-                    <button
-                      onClick={handleStartConversation}
-                      className="flex items-center gap-2 px-6 py-3 bg-white border-2 border-blue-600 text-blue-600 rounded-xl hover:bg-blue-50 transition"
-                    >
-                      <MessageSquare className="w-4 h-4" />
-                      Message
-                    </button>
-                    <button
-                      onClick={() => setShowShareModal(true)}
-                      className="flex items-center gap-2 px-4 py-3 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition"
-                      title="Share Profile"
-                    >
-                      <Share2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => setShowReportModal(true)}
-                      className="flex items-center gap-2 px-4 py-3 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition"
-                      title="Report User"
-                    >
-                      <Flag className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={handleBlockUser}
-                      className="flex items-center gap-2 px-4 py-3 bg-red-100 text-red-700 rounded-xl hover:bg-red-200 transition"
-                      title="Block User"
-                    >
-                      <Ban className="w-4 h-4" />
-                    </button>
-                  </>
+
+                {/* Badges */}
+                {profileUser?.badges && profileUser.badges.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {profileUser.badges.map((badge, idx) => (
+                      <span key={idx} title={getBadgeName(badge.type)}>
+                        <Badge variant="warning" size="md" icon={getBadgeIcon(badge.type)}>
+                          {getBadgeName(badge.type)}
+                        </Badge>
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 md:pb-1">
+              {isOwnProfile ? (
+                <Button
+                  variant={editMode ? 'outline' : 'primary'}
+                  onClick={() => setEditMode(!editMode)}
+                  leftIcon={editMode ? <XCircle size={16} /> : <Edit2 size={16} />}
+                >
+                  {editMode ? 'Cancel' : 'Edit Profile'}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    variant={isFollowing ? 'outline' : 'primary'}
+                    onClick={handleFollowToggle}
+                    leftIcon={isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}
+                  >
+                    {isFollowing ? 'Following' : 'Follow'}
+                  </Button>
+                  <Button variant="outline" onClick={handleStartConversation} leftIcon={<MessageSquare size={16} />}>
+                    Message
+                  </Button>
+                  <IconButton label="Share Profile" variant="outline" onClick={() => setShowShareModal(true)}>
+                    <Share2 size={18} />
+                  </IconButton>
+                  <IconButton label="Report User" variant="outline" onClick={() => setShowReportModal(true)}>
+                    <Flag size={18} />
+                  </IconButton>
+                  <IconButton label="Block User" variant="outline" className="text-accent-600 hover:bg-accent-50 hover:text-accent-700" onClick={handleBlockUser}>
+                    <Ban size={18} />
+                  </IconButton>
+                </>
+              )}
             </div>
           </div>
         </div>
+      </section>
 
-        {/* Edit Form */}
-        {editMode && (
-          <div className="bg-white rounded-2xl shadow-lg p-8 mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6">Edit Profile</h2>
-            <form onSubmit={handleUpdate} className="grid md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Display Name</label>
-                <input
-                  type="text"
-                  placeholder="Your name"
-                  defaultValue={user.name}
-                  onChange={e => setForm({ ...form, name: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Location</label>
-                <input
-                  type="text"
-                  placeholder="City, Country"
-                  defaultValue={user.profile?.location || ''}
-                  onChange={e => setForm({ ...form, location: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Phone</label>
-                <input
-                  type="tel"
-                  placeholder="+880 1XXX-XXXXXX"
-                  defaultValue={user.profile?.phone || ''}
-                  onChange={e => setForm({ ...form, phone: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Website</label>
-                <input
-                  type="url"
-                  placeholder="https://yourwebsite.com"
-                  defaultValue={user.profile?.website || ''}
-                  onChange={e => setForm({ ...form, website: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              
-              {user.role === 'seller' ? (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Hourly Rate (৳)</label>
-                    <input
-                      type="number"
-                      placeholder="500"
-                      defaultValue={user.profile?.hourlyRate || ''}
-                      onChange={e => setForm({ ...form, hourlyRate: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Availability</label>
-                    <select
-                      defaultValue={user.profile?.availability || 'available'}
-                      onChange={e => setForm({ ...form, availability: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    >
-                      <option value="available">Available Now</option>
-                      <option value="unavailable">Busy</option>
-                      <option value="part-time">Part-time</option>
-                    </select>
-                  </div>
+      {/* Edit Form */}
+      {editMode && (
+        <Card className="mb-6">
+          <CardHeader
+            icon={<Edit2 size={18} />}
+            title="Edit profile"
+            subtitle="Name, contact details and bio are encrypted before they are saved."
+            action={<EncryptedBadge />}
+          />
+          <form onSubmit={handleUpdate} className="grid gap-5 md:grid-cols-2">
+            <Input
+              label="Display name"
+              type="text"
+              placeholder="Your name"
+              defaultValue={user.name}
+              onChange={e => setForm({ ...form, name: e.target.value })}
+            />
+            <Input
+              label="Location"
+              type="text"
+              placeholder="City, Country"
+              defaultValue={user.profile?.location || ''}
+              onChange={e => setForm({ ...form, location: e.target.value })}
+              leftIcon={<MapPin size={16} />}
+            />
+            <Input
+              label="Phone"
+              type="tel"
+              placeholder="+880 1XXX-XXXXXX"
+              defaultValue={user.profile?.phone || ''}
+              onChange={e => setForm({ ...form, phone: e.target.value })}
+              leftIcon={<Phone size={16} />}
+            />
+            <Input
+              label="Website"
+              type="url"
+              placeholder="https://yourwebsite.com"
+              defaultValue={user.profile?.website || ''}
+              onChange={e => setForm({ ...form, website: e.target.value })}
+              leftIcon={<Globe size={16} />}
+            />
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Response Time</label>
-                    <input
-                      type="text"
-                      placeholder="e.g., Within 2 hours"
-                      defaultValue={user.profile?.responseTime || ''}
-                      onChange={e => setForm({ ...form, responseTime: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Company Name</label>
-                    <input
-                      type="text"
-                      placeholder="Your company"
-                      defaultValue={user.profile?.companyName || ''}
-                      onChange={e => setForm({ ...form, companyName: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Industry</label>
-                    <input
-                      type="text"
-                      placeholder="e.g., Technology, Healthcare"
-                      defaultValue={user.profile?.industry || ''}
-                      onChange={e => setForm({ ...form, industry: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-                </>
-              )}
-              
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Bio</label>
-                <textarea
-                  placeholder="Tell us about yourself..."
-                  defaultValue={user.profile?.bio || ''}
-                  onChange={e => setForm({ ...form, bio: e.target.value })}
-                  rows="4"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            {user.role === 'seller' ? (
+              <>
+                <Input
+                  label="Hourly rate (৳)"
+                  type="number"
+                  placeholder="500"
+                  defaultValue={user.profile?.hourlyRate || ''}
+                  onChange={e => setForm({ ...form, hourlyRate: e.target.value })}
+                  leftIcon={<span className="text-sm font-semibold">৳</span>}
                 />
-              </div>
-              
-              {user.role === 'seller' && (
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Skills (comma separated)</label>
-                  <input
-                    type="text"
-                    placeholder="React, Node.js, MongoDB"
-                    defaultValue={user.profile?.skills?.join(', ') || ''}
-                    onChange={e => setForm({ ...form, skills: e.target.value })}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-              )}
-              
-              <div className="md:col-span-2">
-                <button
-                  type="submit"
-                  disabled={uploading}
-                  className="px-8 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                <Select
+                  label="Availability"
+                  defaultValue={user.profile?.availability || 'available'}
+                  onChange={e => setForm({ ...form, availability: e.target.value })}
                 >
-                  {uploading ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+                  <option value="available">Available Now</option>
+                  <option value="unavailable">Busy</option>
+                  <option value="part-time">Part-time</option>
+                </Select>
+                <Input
+                  label="Response time"
+                  type="text"
+                  placeholder="e.g., Within 2 hours"
+                  defaultValue={user.profile?.responseTime || ''}
+                  onChange={e => setForm({ ...form, responseTime: e.target.value })}
+                  leftIcon={<Clock size={16} />}
+                />
+              </>
+            ) : (
+              <>
+                <Input
+                  label="Company name"
+                  type="text"
+                  placeholder="Your company"
+                  defaultValue={user.profile?.companyName || ''}
+                  onChange={e => setForm({ ...form, companyName: e.target.value })}
+                  leftIcon={<Building2 size={16} />}
+                />
+                <Input
+                  label="Industry"
+                  type="text"
+                  placeholder="e.g., Technology, Healthcare"
+                  defaultValue={user.profile?.industry || ''}
+                  onChange={e => setForm({ ...form, industry: e.target.value })}
+                />
+              </>
+            )}
 
-        {/* Tabs */}
-        <div className="bg-white rounded-2xl shadow-lg mb-8">
-          <div className="border-b border-gray-200">
-            <div className="flex overflow-x-auto">
-              {['overview', 'posts', 'portfolio', 'reviews', 'stats'].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`px-6 py-4 font-medium capitalize whitespace-nowrap border-b-2 transition ${
-                    activeTab === tab
-                      ? 'border-blue-600 text-blue-600'
-                      : 'border-transparent text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
+            <Textarea
+              wrapperClassName="md:col-span-2"
+              label="Bio"
+              placeholder="Tell us about yourself..."
+              defaultValue={user.profile?.bio || ''}
+              onChange={e => setForm({ ...form, bio: e.target.value })}
+              rows={4}
+            />
+
+            {user.role === 'seller' && (
+              <Input
+                wrapperClassName="md:col-span-2"
+                label="Skills (comma separated)"
+                type="text"
+                placeholder="React, Node.js, MongoDB"
+                defaultValue={user.profile?.skills?.join(', ') || ''}
+                onChange={e => setForm({ ...form, skills: e.target.value })}
+              />
+            )}
+
+            <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end md:col-span-2">
+              <Button variant="outline" onClick={() => setEditMode(!editMode)}>Cancel</Button>
+              <Button type="submit" loading={uploading} leftIcon={<CheckCircle size={16} />}>
+                {uploading ? 'Saving...' : 'Save Changes'}
+              </Button>
             </div>
+          </form>
+        </Card>
+      )}
+
+      {/* Tabs */}
+      <Tabs className="mb-6" tabs={profileTabs} active={activeTab} onChange={setActiveTab} />
+
+      {/* Overview Tab */}
+      {activeTab === 'overview' && (
+        <div className="space-y-6">
+          {/* Financial Stats - Only for own profile */}
+          {isOwnProfile && (
+            <FinancialStats
+              isOwnProfile={isOwnProfile}
+              userRole={profileUser.role}
+            />
+          )}
+
+          {/* Stats Grid */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              icon={Package}
+              label="Total Orders"
+              value={profileUser.stats?.totalOrders || 0}
+              color="blue"
+            />
+            <StatCard
+              icon={CheckCircle}
+              label="Completed"
+              value={profileUser.stats?.completedOrders || 0}
+              color="green"
+            />
+            <StatCard
+              icon={Wallet}
+              label={profileUser.role === 'seller' ? 'Total Earnings' : 'Total Spent'}
+              value={formatCurrency(
+                profileUser.role === 'seller'
+                  ? (profileUser.stats?.totalEarnings || 0)
+                  : (profileUser.stats?.totalSpending || 0)
+              )}
+              color="purple"
+            />
+            <StatCard
+              icon={Star}
+              label="Average Rating"
+              value={formatRating(profileUser.rating?.average || 0)}
+              color="orange"
+            />
           </div>
 
-          <div className="p-8">
-            {/* Overview Tab */}
-            {activeTab === 'overview' && (
-              <div className="space-y-8">
-                {/* Financial Stats - Only for own profile */}
-                {isOwnProfile && (
-                  <FinancialStats 
-                    isOwnProfile={isOwnProfile} 
-                    userRole={profileUser.role}
-                  />
-                )}
-
-                {/* Stats Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <StatCard
-                    icon={Package}
-                    label="Total Orders"
-                    value={profileUser.stats?.totalOrders || 0}
-                    color="blue"
-                  />
-                  <StatCard
-                    icon={CheckCircle}
-                    label="Completed"
-                    value={profileUser.stats?.completedOrders || 0}
-                    color="green"
-                  />
-                  <StatCard
-                    icon={DollarSign}
-                    label={profileUser.role === 'seller' ? 'Total Earnings' : 'Total Spent'}
-                    value={formatCurrency(
-                      profileUser.role === 'seller' 
-                        ? (profileUser.stats?.totalEarnings || 0)
-                        : (profileUser.stats?.totalSpending || 0)
-                    )}
-                    color="purple"
-                  />
-                  <StatCard
-                    icon={Star}
-                    label="Average Rating"
-                    value={formatRating(profileUser.rating?.average || 0)}
-                    color="orange"
-                  />
-                </div>
-
-                {/* About Section */}
-                <div>
-                  <h3 className="text-xl font-bold text-gray-900 mb-4">About</h3>
-                  <p className="text-gray-700 leading-relaxed">
-                    {profileUser.profile?.bio || 'No bio added yet.'}
-                  </p>
-                </div>
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0 space-y-6">
+              {/* About Section */}
+              <Card>
+                <CardHeader title="About" />
+                <p className="whitespace-pre-line leading-relaxed text-ink-muted">
+                  {profileUser.profile?.bio || 'No bio added yet.'}
+                </p>
 
                 {/* Skills */}
                 {profileUser.role === 'seller' && profileUser.profile?.skills && profileUser.profile.skills.length > 0 && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4">Skills</h3>
+                  <div className="mt-6 border-t border-line pt-5">
+                    <SectionTitle>Skills</SectionTitle>
                     <div className="flex flex-wrap gap-2">
                       {profileUser.profile.skills.map((skill, idx) => (
                         <span
                           key={idx}
-                          className="px-4 py-2 bg-blue-100 text-blue-700 rounded-lg font-medium"
+                          className="rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-800 ring-1 ring-inset ring-brand-100"
                         >
                           {skill}
                         </span>
@@ -848,623 +818,560 @@ export default function Profile() {
                     </div>
                   </div>
                 )}
+              </Card>
 
-                {/* Languages */}
-                {profileUser.profile?.languages && profileUser.profile.languages.length > 0 && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-                      <Languages className="w-5 h-5" />
-                      Languages
-                    </h3>
-                    <div className="grid md:grid-cols-2 gap-3">
-                      {profileUser.profile.languages.map((lang, idx) => (
-                        <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <span className="font-medium text-gray-900">{lang.name}</span>
-                          <span className="text-sm text-gray-600 capitalize">{lang.proficiency}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+              {/* Experience */}
+              {profileUser.profile?.experience && profileUser.profile.experience.length > 0 && (
+                <Card>
+                  <CardHeader icon={<Briefcase size={18} />} title="Experience" />
+                  <ol className="space-y-5">
+                    {profileUser.profile.experience.map((exp, idx) => (
+                      <li key={idx} className="relative border-l-2 border-brand-200 pl-4">
+                        <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-brand-600" aria-hidden="true" />
+                        <h4 className="font-semibold text-ink">{exp.title}</h4>
+                        <p className="text-sm text-ink-muted">{exp.company} · {exp.type === 'freelance' ? 'Freelance' : 'Company'}</p>
+                        <p className="mt-0.5 text-xs text-ink-subtle">
+                          {exp.startDate && new Date(exp.startDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} - {exp.current ? 'Present' : exp.endDate && new Date(exp.endDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                        </p>
+                        {exp.description && <p className="mt-2 text-sm text-ink-muted">{exp.description}</p>}
+                      </li>
+                    ))}
+                  </ol>
+                </Card>
+              )}
 
-                {/* Experience */}
-                {profileUser.profile?.experience && profileUser.profile.experience.length > 0 && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-                      <Briefcase className="w-5 h-5" />
-                      Experience
-                    </h3>
-                    <div className="space-y-4">
-                      {profileUser.profile.experience.map((exp, idx) => (
-                        <div key={idx} className="border-l-4 border-blue-600 pl-4 py-2">
-                          <h4 className="font-semibold text-gray-900">{exp.title}</h4>
-                          <p className="text-sm text-gray-600">{exp.company} • {exp.type === 'freelance' ? 'Freelance' : 'Company'}</p>
-                          <p className="text-xs text-gray-500 mt-1">
-                            {exp.startDate && new Date(exp.startDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} - {exp.current ? 'Present' : exp.endDate && new Date(exp.endDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
-                          </p>
-                          {exp.description && <p className="text-sm text-gray-700 mt-2">{exp.description}</p>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Education */}
-                {profileUser.profile?.education && profileUser.profile.education.length > 0 && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-                      <GraduationCap className="w-5 h-5" />
-                      Education
-                    </h3>
-                    <div className="space-y-3">
-                      {profileUser.profile.education.map((edu, idx) => (
-                        <div key={idx} className="p-4 bg-gray-50 rounded-lg">
-                          <h4 className="font-semibold text-gray-900">{edu.degree}</h4>
-                          <p className="text-sm text-gray-600">{edu.institute}</p>
-                          {edu.year && <p className="text-xs text-gray-500 mt-1">{edu.year}</p>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Work Availability (Seller) */}
-                {profileUser.role === 'seller' && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4">Work Availability</h3>
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
-                        <div className={`w-3 h-3 rounded-full ${
-                          profileUser.profile?.availability === 'available' ? 'bg-green-500' :
-                          profileUser.profile?.availability === 'part-time' ? 'bg-yellow-500' :
-                          'bg-red-500'
-                        }`}></div>
-                        <div>
-                          <p className="text-sm text-gray-600">Status</p>
-                          <p className="font-medium text-gray-900 capitalize">
-                            {profileUser.profile?.availability === 'available' ? 'Available Now' :
-                             profileUser.profile?.availability === 'part-time' ? 'Part-time' :
-                             'Busy'}
-                          </p>
-                        </div>
+              {/* Education */}
+              {profileUser.profile?.education && profileUser.profile.education.length > 0 && (
+                <Card>
+                  <CardHeader icon={<GraduationCap size={18} />} title="Education" />
+                  <div className="space-y-3">
+                    {profileUser.profile.education.map((edu, idx) => (
+                      <div key={idx} className="rounded-lg border border-line bg-surface-muted p-4">
+                        <h4 className="font-semibold text-ink">{edu.degree}</h4>
+                        <p className="text-sm text-ink-muted">{edu.institute}</p>
+                        {edu.year && <p className="mt-1 text-xs text-ink-subtle">{edu.year}</p>}
                       </div>
-                      {profileUser.profile?.responseTime && (
-                        <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
-                          <Clock className="w-5 h-5 text-blue-600" />
-                          <div>
-                            <p className="text-sm text-gray-600">Response Time</p>
-                            <p className="font-medium text-gray-900">{profileUser.profile.responseTime}</p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    ))}
                   </div>
-                )}
+                </Card>
+              )}
 
-                {/* Hiring History (Client) */}
-                {profileUser.role === 'buyer' && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4">Hiring History</h3>
-                    <div className="grid md:grid-cols-3 gap-4">
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">Total Freelancers Hired</p>
-                        <p className="text-2xl font-bold text-gray-900">{profileUser.stats?.totalFreelancersHired || 0}</p>
-                      </div>
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">Repeat Hires</p>
-                        <p className="text-2xl font-bold text-gray-900">{profileUser.stats?.repeatHires || 0}</p>
-                      </div>
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">Avg Payment Time</p>
-                        <p className="text-2xl font-bold text-gray-900">
-                          {profileUser.stats?.avgPaymentTime ? `${Math.round(profileUser.stats.avgPaymentTime / 24)}d` : 'N/A'}
+              {/* Hiring History (Client) */}
+              {profileUser.role === 'buyer' && (
+                <Card>
+                  <CardHeader icon={<Users size={18} />} title="Hiring history" />
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <InfoTile label="Total Freelancers Hired" value={profileUser.stats?.totalFreelancersHired || 0} />
+                    <InfoTile label="Repeat Hires" value={profileUser.stats?.repeatHires || 0} />
+                    <InfoTile
+                      label="Avg Payment Time"
+                      value={profileUser.stats?.avgPaymentTime ? `${Math.round(profileUser.stats.avgPaymentTime / 24)}d` : 'N/A'}
+                    />
+                  </div>
+                </Card>
+              )}
+            </div>
+
+            {/* Side column */}
+            <div className="space-y-6">
+              {/* Work Availability (Seller) */}
+              {profileUser.role === 'seller' && (
+                <Card padding="sm">
+                  <SectionTitle>Work availability</SectionTitle>
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className={cn('h-2.5 w-2.5 rounded-full', availabilityDot)} aria-hidden="true" />
+                      <div>
+                        <p className="text-xs text-ink-subtle">Status</p>
+                        <p className="text-sm font-medium capitalize text-ink">
+                          {profileUser.profile?.availability === 'available' ? 'Available Now' :
+                           profileUser.profile?.availability === 'part-time' ? 'Part-time' :
+                           'Busy'}
                         </p>
                       </div>
                     </div>
+                    {profileUser.profile?.responseTime && (
+                      <div className="flex items-center gap-3">
+                        <Clock className="h-4 w-4 text-brand-600" />
+                        <div>
+                          <p className="text-xs text-ink-subtle">Response Time</p>
+                          <p className="text-sm font-medium text-ink">{profileUser.profile.responseTime}</p>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
+                </Card>
+              )}
 
-                {/* Company Info (Client) */}
-                {profileUser.role === 'buyer' && (profileUser.profile?.companyName || profileUser.profile?.industry) && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-                      <Building2 className="w-5 h-5" />
-                      Company Information
-                    </h3>
-                    <div className="grid md:grid-cols-2 gap-4">
-                      {profileUser.profile.companyName && (
-                        <div className="p-4 bg-gray-50 rounded-lg">
-                          <p className="text-sm text-gray-600">Company Name</p>
-                          <p className="font-medium text-gray-900">{profileUser.profile.companyName}</p>
-                        </div>
-                      )}
-                      {profileUser.profile.industry && (
-                        <div className="p-4 bg-gray-50 rounded-lg">
-                          <p className="text-sm text-gray-600">Industry</p>
-                          <p className="font-medium text-gray-900">{profileUser.profile.industry}</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Contact Info */}
-                <div>
-                  <h3 className="text-xl font-bold text-gray-900 mb-4">Contact Information</h3>
-                  <div className="grid md:grid-cols-2 gap-4">
-                    {profileUser.profile?.phone && (
-                      <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
-                        <Phone className="w-5 h-5 text-blue-600" />
-                        <div>
-                          <p className="text-sm text-gray-600">Phone</p>
-                          <p className="font-medium text-gray-900">{profileUser.profile.phone}</p>
-                        </div>
-                      </div>
-                    )}
-                    {profileUser.profile?.website && (
-                      <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
-                        <Globe className="w-5 h-5 text-blue-600" />
-                        <div>
-                          <p className="text-sm text-gray-600">Website</p>
-                          <a
-                            href={profileUser.profile.website}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-medium text-blue-600 hover:underline"
-                          >
-                            {profileUser.profile.website}
-                          </a>
-                        </div>
-                      </div>
-                    )}
-                    {profileUser.profile?.hourlyRate && (
-                      <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
-                        <DollarSign className="w-5 h-5 text-blue-600" />
-                        <div>
-                          <p className="text-sm text-gray-600">Hourly Rate</p>
-                          <p className="font-medium text-gray-900">
-                            {formatCurrency(profileUser.profile.hourlyRate)}/hr
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+              {/* Contact Info */}
+              <Card padding="sm">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-ink">Contact information</p>
+                  <EncryptedBadge />
                 </div>
-              </div>
-            )}
+                <div className="space-y-3">
+                  {profileUser.profile?.phone && (
+                    <ContactRow icon={<Phone className="h-4 w-4" />} label="Phone">
+                      {profileUser.profile.phone}
+                    </ContactRow>
+                  )}
+                  {profileUser.profile?.website && (
+                    <ContactRow icon={<Globe className="h-4 w-4" />} label="Website">
+                      <a
+                        href={profileUser.profile.website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="break-all font-medium text-brand-700 hover:underline"
+                      >
+                        {profileUser.profile.website}
+                      </a>
+                    </ContactRow>
+                  )}
+                  {profileUser.profile?.hourlyRate && (
+                    <ContactRow icon={<Wallet className="h-4 w-4" />} label="Hourly Rate">
+                      {formatCurrency(profileUser.profile.hourlyRate)}/hr
+                    </ContactRow>
+                  )}
+                  {!profileUser.profile?.phone && !profileUser.profile?.website && !profileUser.profile?.hourlyRate && (
+                    <p className="text-sm text-ink-subtle">No contact details shared.</p>
+                  )}
+                </div>
+              </Card>
 
-            {/* Posts Tab */}
-            {activeTab === 'posts' && (
-              <div>
-                <h3 className="text-2xl font-bold text-gray-900 mb-6">Posts ({posts.length})</h3>
-                
-                {posts.length === 0 ? (
-                  <div className="text-center py-12 bg-gray-50 rounded-xl">
-                    <MessageSquare className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                    <p className="text-gray-500">No posts yet</p>
-                    {isOwnProfile && (
-                      <Link to="/feed" className="text-blue-600 hover:underline mt-2 inline-block">
-                        Create your first post
-                      </Link>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {posts.map(post => (
-                      <div key={post._id} className="bg-white border border-gray-200 rounded-lg p-4">
-                        <div className="flex items-start gap-3">
-                          {profileUser?.profile?.avatar ? (
-                            <img 
-                              src={profileUser.profile.avatar} 
-                              alt={profileUser.name}
-                              className="w-10 h-10 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center">
-                              <span className="text-gray-600 text-sm font-medium">
-                                {profileUser?.name?.charAt(0).toUpperCase()}
-                              </span>
-                            </div>
-                          )}
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between">
-                              <h4 className="font-medium text-sm text-gray-900">{profileUser?.name}</h4>
-                              <span className="text-xs text-gray-500">
-                                {new Date(post.createdAt).toLocaleDateString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric'
-                                })}
-                              </span>
-                            </div>
-                            <p className="text-sm text-gray-800 mt-2 whitespace-pre-wrap">{post.body}</p>
-                            
-                            {post.media && post.media.length > 0 && (
-                              <div className={`mt-3 ${post.media.length === 1 ? '' : 'grid grid-cols-2 gap-2'}`}>
-                                {post.media.map((item, index) => (
-                                  <div key={index}>
-                                    {item.type === 'video' ? (
-                                      <video src={item.url} controls className="w-full rounded" />
-                                    ) : (
-                                      <img src={item.url} alt="" className="w-full rounded" />
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="flex items-center gap-4 mt-3 text-xs text-gray-500">
-                              <span>{post.upvoteCount || 0} likes</span>
-                              <span>{post.commentCount || 0} comments</span>
-                              <span>{post.share || 0} shares</span>
-                            </div>
-                          </div>
-                        </div>
+              {/* Languages */}
+              {profileUser.profile?.languages && profileUser.profile.languages.length > 0 && (
+                <Card padding="sm">
+                  <SectionTitle icon={<Languages className="h-4 w-4" />}>Languages</SectionTitle>
+                  <div className="divide-y divide-line">
+                    {profileUser.profile.languages.map((lang, idx) => (
+                      <div key={idx} className="flex items-center justify-between py-2 text-sm">
+                        <span className="font-medium text-ink">{lang.name}</span>
+                        <span className="capitalize text-ink-subtle">{lang.proficiency}</span>
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-            )}
+                </Card>
+              )}
 
-            {/* Portfolio Tab */}
-            {activeTab === 'portfolio' && (
-              <div>
-                {profileUser.role === 'seller' ? (
-                  <>
-                    <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-2xl font-bold text-gray-900">My Gigs ({gigs.length})</h3>
-                      {isOwnProfile && (
-                        <Link
-                          to="/create-gig"
-                          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-                        >
-                          Create New Gig
-                        </Link>
-                      )}
-                    </div>
-                    
-                    {gigs.length === 0 ? (
-                      <div className="text-center py-12">
-                        <Briefcase className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                        <p className="text-gray-600 mb-4">No gigs yet</p>
-                        {isOwnProfile && (
-                          <Link
-                            to="/create-gig"
-                            className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-                          >
-                            Create Your First Gig
-                          </Link>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {gigs.map(gig => (
-                          <div key={gig._id} className="bg-white border border-gray-200 rounded-xl overflow-hidden hover:shadow-lg transition">
-                            {gig.image ? (
-                              <img src={gig.image} alt={gig.title} className="w-full h-48 object-cover" />
-                            ) : (
-                              <div className="w-full h-48 bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center">
-                                <Briefcase className="w-12 h-12 text-white" />
-                              </div>
-                            )}
-                            <div className="p-4">
-                              <h4 className="font-semibold text-gray-900 mb-2">{gig.title}</h4>
-                              <p className="text-blue-600 font-bold mb-3">{formatCurrency(gig.price)}</p>
-                              <Link
-                                to={`/gig/${gig._id}`}
-                                className="block text-center py-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition font-medium"
-                              >
-                                View Details
-                              </Link>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+              {/* Company Info (Client) */}
+              {profileUser.role === 'buyer' && (profileUser.profile?.companyName || profileUser.profile?.industry) && (
+                <Card padding="sm">
+                  <SectionTitle icon={<Building2 className="h-4 w-4" />}>Company information</SectionTitle>
+                  <div className="space-y-3">
+                    {profileUser.profile.companyName && (
+                      <ContactRow icon={<Building2 className="h-4 w-4" />} label="Company Name">
+                        {profileUser.profile.companyName}
+                      </ContactRow>
                     )}
-                  </>
-                ) : (
-                  <>
-                    <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-2xl font-bold text-gray-900">Posted Jobs ({jobs.length})</h3>
-                      {isOwnProfile && (
-                        <Link
-                          to="/post-job"
-                          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-                        >
-                          Post New Job
-                        </Link>
-                      )}
-                    </div>
-                    
-                    {jobs.length === 0 ? (
-                      <div className="text-center py-12">
-                        <Briefcase className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                        <p className="text-gray-600 mb-4">No jobs posted yet</p>
-                        {isOwnProfile && (
-                          <Link
-                            to="/post-job"
-                            className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-                          >
-                            Post Your First Job
-                          </Link>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        {jobs.map(job => (
-                          <div key={job._id} className="border border-gray-200 rounded-xl p-6 hover:shadow-md transition">
-                            <div className="flex justify-between items-start mb-3">
-                              <h4 className="text-lg font-semibold text-gray-900">{job.title}</h4>
-                              <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                                job.status === 'open' ? 'bg-green-100 text-green-700' :
-                                job.status === 'in-progress' ? 'bg-blue-100 text-blue-700' :
-                                'bg-gray-100 text-gray-700'
-                              }`}>
-                                {job.status}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
-                              <span className="flex items-center gap-1">
-                                <DollarSign className="w-4 h-4" />
-                                {formatCurrency(job.budget)}
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <Calendar className="w-4 h-4" />
-                                {formatDate(job.deadline)}
-                              </span>
-                            </div>
-                            {isOwnProfile && (
-                              <Link
-                                to="/client-dashboard"
-                                className="text-blue-600 hover:underline font-medium"
-                              >
-                                View Applications →
-                              </Link>
-                            )}
-                          </div>
-                        ))}
-                      </div>
+                    {profileUser.profile.industry && (
+                      <ContactRow icon={<Briefcase className="h-4 w-4" />} label="Industry">
+                        {profileUser.profile.industry}
+                      </ContactRow>
                     )}
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Reviews Tab */}
-            {activeTab === 'reviews' && (
-              <div>
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-2xl font-bold text-gray-900">
-                    Reviews ({reviews.length})
-                  </h3>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setReviewFilter('all')}
-                      className={`px-4 py-2 rounded-lg font-medium transition ${
-                        reviewFilter === 'all' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      All
-                    </button>
-                    <button
-                      onClick={() => setReviewFilter('positive')}
-                      className={`px-4 py-2 rounded-lg font-medium transition ${
-                        reviewFilter === 'positive' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      Positive
-                    </button>
-                    <button
-                      onClick={() => setReviewFilter('critical')}
-                      className={`px-4 py-2 rounded-lg font-medium transition ${
-                        reviewFilter === 'critical' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      Critical
-                    </button>
                   </div>
-                </div>
-                
-                {filteredReviews.length === 0 ? (
-                  <div className="text-center py-12">
-                    <Star className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                    <p className="text-gray-600">No reviews {reviewFilter !== 'all' ? `(${reviewFilter})` : ''} yet</p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {filteredReviews.map(review => (
-                      <ReviewCard key={review._id} review={review} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Stats Tab */}
-            {activeTab === 'stats' && (
-              <div className="space-y-8">
-                {profileUser.role === 'seller' && (
-                  <div>
-                    <h3 className="text-2xl font-bold text-gray-900 mb-6">Earnings Overview</h3>
-                    <div className="bg-gray-50 rounded-xl p-6">
-                      <ResponsiveContainer width="100%" height={300}>
-                        <LineChart data={earningsData}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="month" />
-                          <YAxis />
-                          <Tooltip />
-                          <Line type="monotone" dataKey="earnings" stroke="#3b82f6" strokeWidth={2} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-6">Performance Metrics</h3>
-                  <div className="grid md:grid-cols-2 gap-6">
-                    <div className="bg-gray-50 rounded-xl p-6">
-                      <h4 className="font-semibold text-gray-900 mb-4">Rating Breakdown</h4>
-                      <div className="space-y-3">
-                        {profileUser.role === 'seller' ? (
-                          <>
-                            {['communication', 'quality', 'timeliness', 'professionalism'].map((metric) => (
-                              <div key={metric}>
-                                <div className="flex justify-between text-sm mb-1">
-                                  <span className="capitalize text-gray-700">{metric}</span>
-                                  <span className="font-medium">
-                                    {formatRating(profileUser.rating?.breakdown?.[metric] || 0)}
-                                  </span>
-                                </div>
-                                <div className="w-full bg-gray-200 rounded-full h-2">
-                                  <div
-                                    className="bg-blue-600 h-2 rounded-full"
-                                    style={{ width: `${((profileUser.rating?.breakdown?.[metric] || 0) / 5) * 100}%` }}
-                                  ></div>
-                                </div>
-                              </div>
-                            ))}
-                          </>
-                        ) : (
-                          <>
-                            {['clientBehavior', 'clearInstructions', 'communication', 'paymentOnTime'].map((metric) => (
-                              <div key={metric}>
-                                <div className="flex justify-between text-sm mb-1">
-                                  <span className="capitalize text-gray-700">
-                                    {metric === 'clientBehavior' ? 'Client Behavior' :
-                                     metric === 'clearInstructions' ? 'Clear Instructions' :
-                                     metric === 'paymentOnTime' ? 'Payment On Time' :
-                                     metric}
-                                  </span>
-                                  <span className="font-medium">
-                                    {formatRating(profileUser.rating?.breakdown?.[metric] || 0)}
-                                  </span>
-                                </div>
-                                <div className="w-full bg-gray-200 rounded-full h-2">
-                                  <div
-                                    className="bg-blue-600 h-2 rounded-full"
-                                    style={{ width: `${((profileUser.rating?.breakdown?.[metric] || 0) / 5) * 100}%` }}
-                                  ></div>
-                                </div>
-                              </div>
-                            ))}
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="bg-gray-50 rounded-xl p-6">
-                      <h4 className="font-semibold text-gray-900 mb-4">Order Statistics</h4>
-                      <div className="space-y-4">
-                        <div className="flex justify-between items-center">
-                          <span className="text-gray-700">Completion Rate</span>
-                          <span className="font-bold text-green-600">
-                            {profileUser.stats?.totalOrders > 0
-                              ? Math.round((profileUser.stats.completedOrders / profileUser.stats.totalOrders) * 100)
-                              : 0}%
-                          </span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-gray-700">Total Orders</span>
-                          <span className="font-bold text-blue-600">{profileUser.stats?.totalOrders || 0}</span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-gray-700">Cancelled Orders</span>
-                          <span className="font-bold text-red-600">{profileUser.stats?.cancelledOrders || 0}</span>
-                        </div>
-                        {profileUser.stats?.avgDeliveryTime && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-gray-700">Avg Delivery Time</span>
-                            <span className="font-bold text-gray-900">
-                              {Math.round(profileUser.stats.avgDeliveryTime / 24)}d
-                            </span>
-                          </div>
-                        )}
-                        {profileUser.stats?.repeatClients !== undefined && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-gray-700">Repeat Clients</span>
-                            <span className="font-bold text-purple-600">{profileUser.stats.repeatClients}%</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+                </Card>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Posts Tab */}
+      {activeTab === 'posts' && (
+        <div className="mx-auto max-w-3xl">
+          {posts.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={<MessageSquare size={26} />}
+                title="No posts yet"
+                action={isOwnProfile && (
+                  <Button as={Link} to="/feed" variant="secondary">Create your first post</Button>
+                )}
+              />
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {posts.map(post => (
+                <article key={post._id} className="rounded-xl border border-line bg-white p-4 shadow-card">
+                  <div className="flex items-start gap-3">
+                    <Avatar src={profileUser?.profile?.avatar} name={profileUser?.name} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="truncate text-sm font-semibold text-ink">{profileUser?.name}</h4>
+                        <span className="shrink-0 text-xs text-ink-subtle">
+                          {new Date(post.createdAt).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric'
+                          })}
+                        </span>
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink">{post.body}</p>
+
+                      {post.media && post.media.length > 0 && (
+                        <div className={cn('mt-3 overflow-hidden rounded-lg', post.media.length === 1 ? '' : 'grid grid-cols-2 gap-1')}>
+                          {post.media.map((item, index) => (
+                            <div key={index}>
+                              {item.type === 'video' ? (
+                                <video src={item.url} controls className="w-full rounded-lg" />
+                              ) : (
+                                <img src={item.url} alt="" className="w-full rounded-lg" />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-3 flex items-center gap-4 text-xs text-ink-subtle">
+                        <span className="flex items-center gap-1"><ThumbsUp className="h-3.5 w-3.5" /> {post.upvoteCount || 0} likes</span>
+                        <span className="flex items-center gap-1"><MessageSquare className="h-3.5 w-3.5" /> {post.commentCount || 0} comments</span>
+                        <span className="flex items-center gap-1"><Share2 className="h-3.5 w-3.5" /> {post.share || 0} shares</span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Portfolio Tab */}
+      {activeTab === 'portfolio' && (
+        <div>
+          {profileUser.role === 'seller' ? (
+            <>
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h3 className="font-display text-lg font-semibold text-ink">My Gigs <span className="text-ink-subtle">({gigs.length})</span></h3>
+                {isOwnProfile && (
+                  <Button as={Link} to="/create-gig" size="sm" leftIcon={<Plus size={16} />}>
+                    Create New Gig
+                  </Button>
+                )}
+              </div>
+
+              {gigs.length === 0 ? (
+                <Card>
+                  <EmptyState
+                    icon={<Briefcase size={26} />}
+                    title="No gigs yet"
+                    action={isOwnProfile && (
+                      <Button as={Link} to="/create-gig" leftIcon={<Plus size={16} />}>
+                        Create Your First Gig
+                      </Button>
+                    )}
+                  />
+                </Card>
+              ) : (
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {gigs.map(gig => (
+                    <div key={gig._id} className="group overflow-hidden rounded-xl border border-line bg-white shadow-card transition-all hover:border-line-strong hover:shadow-raised">
+                      {gig.image ? (
+                        <img src={gig.image} alt={gig.title} className="aspect-[16/10] w-full object-cover" />
+                      ) : (
+                        <div className="flex aspect-[16/10] w-full items-center justify-center bg-gradient-to-br from-brand-50 to-brand-100">
+                          <Briefcase className="h-10 w-10 text-brand-300" />
+                        </div>
+                      )}
+                      <div className="p-4">
+                        <h4 className="mb-1 font-semibold leading-snug text-ink line-clamp-2">{gig.title}</h4>
+                        <p className="mb-3 font-display font-bold text-ink">{formatCurrency(gig.price)}</p>
+                        <Button as={Link} to={`/gig/${gig._id}`} variant="secondary" size="sm" fullWidth>
+                          View Details
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h3 className="font-display text-lg font-semibold text-ink">Posted Jobs <span className="text-ink-subtle">({jobs.length})</span></h3>
+                {isOwnProfile && (
+                  <Button as={Link} to="/post-job" size="sm" leftIcon={<Plus size={16} />}>
+                    Post New Job
+                  </Button>
+                )}
+              </div>
+
+              {jobs.length === 0 ? (
+                <Card>
+                  <EmptyState
+                    icon={<Briefcase size={26} />}
+                    title="No jobs posted yet"
+                    action={isOwnProfile && (
+                      <Button as={Link} to="/post-job" leftIcon={<Plus size={16} />}>
+                        Post Your First Job
+                      </Button>
+                    )}
+                  />
+                </Card>
+              ) : (
+                <div className="space-y-3">
+                  {jobs.map(job => (
+                    <div key={job._id} className="rounded-xl border border-line bg-white p-5 shadow-card transition-shadow hover:shadow-raised">
+                      <div className="mb-2 flex items-start justify-between gap-3">
+                        <h4 className="font-semibold text-ink">{job.title}</h4>
+                        <Badge variant={jobStatusVariant(job.status)} dot className="capitalize">
+                          {job.status}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
+                        <span className="flex items-center gap-1 font-semibold text-ink">
+                          <Wallet className="h-4 w-4 text-ink-subtle" />
+                          {formatCurrency(job.budget)}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Calendar className="h-4 w-4 text-ink-subtle" />
+                          {formatDate(job.deadline)}
+                        </span>
+                      </div>
+                      {isOwnProfile && (
+                        <Link
+                          to="/client-dashboard"
+                          className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800"
+                        >
+                          View Applications <ArrowRight size={14} />
+                        </Link>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Reviews Tab */}
+      {activeTab === 'reviews' && (
+        <div className="mx-auto max-w-3xl">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-display text-lg font-semibold text-ink">
+              Reviews <span className="text-ink-subtle">({reviews.length})</span>
+            </h3>
+            <div className="inline-flex rounded-lg border border-line bg-white p-1 shadow-sm" role="group" aria-label="Filter reviews">
+              {[
+                { id: 'all', label: 'All' },
+                { id: 'positive', label: 'Positive' },
+                { id: 'critical', label: 'Critical' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setReviewFilter(f.id)}
+                  aria-pressed={reviewFilter === f.id}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                    reviewFilter === f.id ? 'bg-brand-600 text-white shadow-sm' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink'
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredReviews.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={<Star size={26} />}
+                title={`No reviews ${reviewFilter !== 'all' ? `(${reviewFilter})` : ''} yet`}
+              />
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {filteredReviews.map(review => (
+                <ReviewCard key={review._id} review={review} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Stats Tab */}
+      {activeTab === 'stats' && (
+        <div className="space-y-6">
+          {profileUser.role === 'seller' && (
+            <Card>
+              <CardHeader icon={<TrendingUp size={18} />} title="Earnings overview" />
+              <ResponsiveContainer width="100%" height={300}>
+                <LineChart data={earningsData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E3E7E1" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fill: '#7A8981', fontSize: 12 }} axisLine={{ stroke: '#E3E7E1' }} tickLine={false} />
+                  <YAxis tick={{ fill: '#7A8981', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #E3E7E1', boxShadow: '0 4px 12px rgba(20,32,26,0.08)' }} />
+                  <Line type="monotone" dataKey="earnings" stroke="#006A4E" strokeWidth={2.5} dot={{ r: 3, fill: '#006A4E' }} activeDot={{ r: 5 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </Card>
+          )}
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card>
+              <CardHeader icon={<Star size={18} />} title="Rating breakdown" />
+              <div className="space-y-4">
+                {(profileUser.role === 'seller'
+                  ? ['communication', 'quality', 'timeliness', 'professionalism']
+                  : ['clientBehavior', 'clearInstructions', 'communication', 'paymentOnTime']
+                ).map((metric) => (
+                  <div key={metric}>
+                    <div className="mb-1.5 flex justify-between text-sm">
+                      <span className="capitalize text-ink-muted">
+                        {metric === 'clientBehavior' ? 'Client Behavior' :
+                         metric === 'clearInstructions' ? 'Clear Instructions' :
+                         metric === 'paymentOnTime' ? 'Payment On Time' :
+                         metric}
+                      </span>
+                      <span className="font-semibold text-ink tabular-nums">
+                        {formatRating(profileUser.rating?.breakdown?.[metric] || 0)}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken">
+                      <div
+                        className="h-2 rounded-full bg-brand-600"
+                        style={{ width: `${((profileUser.rating?.breakdown?.[metric] || 0) / 5) * 100}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader icon={<Package size={18} />} title="Order statistics" />
+              <dl className="divide-y divide-line text-sm">
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-ink-muted">Completion Rate</dt>
+                  <dd className="font-semibold text-emerald-700 tabular-nums">
+                    {profileUser.stats?.totalOrders > 0
+                      ? Math.round((profileUser.stats.completedOrders / profileUser.stats.totalOrders) * 100)
+                      : 0}%
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-ink-muted">Total Orders</dt>
+                  <dd className="font-semibold text-ink tabular-nums">{profileUser.stats?.totalOrders || 0}</dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-ink-muted">Cancelled Orders</dt>
+                  <dd className="font-semibold text-accent-700 tabular-nums">{profileUser.stats?.cancelledOrders || 0}</dd>
+                </div>
+                {profileUser.stats?.avgDeliveryTime && (
+                  <div className="flex items-center justify-between py-2.5">
+                    <dt className="text-ink-muted">Avg Delivery Time</dt>
+                    <dd className="font-semibold text-ink tabular-nums">
+                      {Math.round(profileUser.stats.avgDeliveryTime / 24)}d
+                    </dd>
+                  </div>
+                )}
+                {profileUser.stats?.repeatClients !== undefined && (
+                  <div className="flex items-center justify-between py-2.5">
+                    <dt className="text-ink-muted">Repeat Clients</dt>
+                    <dd className="font-semibold text-ink tabular-nums">{profileUser.stats.repeatClients}%</dd>
+                  </div>
+                )}
+              </dl>
+            </Card>
+          </div>
+        </div>
+      )}
 
       {/* Share Modal */}
-      {showShareModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-8 max-w-md w-full mx-4">
-            <h3 className="text-2xl font-bold text-gray-900 mb-4">Share Profile</h3>
-            <p className="text-gray-600 mb-6">Copy the link below to share this profile:</p>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                readOnly
-                value={`${window.location.origin}/profile/${profileUser._id || profileUser.id}`}
-                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
-              />
-              <button
-                onClick={handleShareProfile}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-              >
-                Copy
-              </button>
-            </div>
-            <div className="mt-6 flex justify-end">
-              <button
-                onClick={() => setShowShareModal(false)}
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
-              >
-                Close
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        title="Share profile"
+        description="Copy the link below to share this profile."
+        size="sm"
+        footer={<Button variant="outline" onClick={() => setShowShareModal(false)}>Close</Button>}
+      >
+        <div className="flex gap-2">
+          <Input
+            wrapperClassName="flex-1"
+            aria-label="Profile link"
+            type="text"
+            readOnly
+            value={`${window.location.origin}/profile/${profileUser._id || profileUser.id}`}
+            className="bg-surface-muted font-mono text-xs"
+          />
+          <Button onClick={handleShareProfile} leftIcon={<Copy size={16} />}>
+            Copy
+          </Button>
         </div>
-      )}
+      </Modal>
 
       {/* Report Modal */}
-      {showReportModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-8 max-w-md w-full mx-4">
-            <h3 className="text-2xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <AlertTriangle className="w-6 h-6 text-red-600" />
-              Report User
-            </h3>
-            <p className="text-gray-600 mb-4">Please provide a detailed reason for reporting this user:</p>
-            <textarea
-              value={reportReason}
-              onChange={e => setReportReason(e.target.value)}
-              placeholder="Describe the issue... (minimum 10 characters)"
-              rows="4"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent mb-4"
-            />
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => {
-                  setShowReportModal(false);
-                  setReportReason('');
-                }}
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleReportUser}
-                disabled={reportReason.trim().length < 10}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Submit Report
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={showReportModal}
+        onClose={() => {
+          setShowReportModal(false);
+          setReportReason('');
+        }}
+        title="Report user"
+        description="Please provide a detailed reason for reporting this user."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowReportModal(false);
+                setReportReason('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleReportUser}
+              disabled={reportReason.trim().length < 10}
+              leftIcon={<Flag size={16} />}
+            >
+              Submit Report
+            </Button>
+          </>
+        }
+      >
+        <Textarea
+          aria-label="Reason for report"
+          value={reportReason}
+          onChange={e => setReportReason(e.target.value)}
+          placeholder="Describe the issue... (minimum 10 characters)"
+          rows={4}
+          hint={`${reportReason.trim().length}/10 characters minimum`}
+        />
+      </Modal>
+    </Page>
+  );
+}
+
+function SectionTitle({ icon, children }) {
+  return (
+    <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
+      {icon && <span className="text-brand-600">{icon}</span>}
+      {children}
+    </h3>
+  );
+}
+
+function InfoTile({ label, value }) {
+  return (
+    <div className="rounded-lg border border-line bg-surface-muted p-4">
+      <p className="text-xs text-ink-subtle">{label}</p>
+      <p className="mt-1 font-display text-2xl font-bold text-ink tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+function ContactRow({ icon, label, children }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">{icon}</span>
+      <div className="min-w-0">
+        <p className="text-xs text-ink-subtle">{label}</p>
+        <div className="text-sm font-medium text-ink">{children}</div>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const encryptedFields = require('../security/encryptedFields.plugin');
 
 const gigSchema = new mongoose.Schema({
   title: {
@@ -64,8 +65,23 @@ const gigSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // Text index for search
-gigSchema.index({ title: 'text', description: 'text', tags: 'text' });
+gigSchema.index({ tags: 'text' }); // title/description are encrypted
 gigSchema.index({ seller: 1, status: 1 });
 gigSchema.index({ category: 1 });
+
+// CSE447: user-written content is stored RSA-OAEP encrypted + HMAC-tagged.
+gigSchema.plugin(encryptedFields, {
+  collection: 'gigs',
+  fields: {
+    title: 'rsa',
+    description: 'rsa',
+    'priceTiers[].name': 'rsa',
+    'priceTiers[].description': 'rsa'
+  },
+  searchable: [
+    'title',
+    'description'
+  ]
+});
 
 module.exports = mongoose.model('Gig', gigSchema);

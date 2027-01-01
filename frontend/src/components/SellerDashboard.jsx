@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Briefcase, TrendingUp, DollarSign, Star, MousePointerClick, Edit, Trash2, Package, Clock, CheckCircle, XCircle, Eye } from 'lucide-react';
+import { Plus, Briefcase, TrendingUp, Star, MousePointerClick, Edit, Trash2, Package, Clock, CheckCircle, XCircle, Eye, ArrowRight } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import API from '../api';
 import StatCard from './StatCard';
 import ApplyJobModal from './ApplyJobModal';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { getUser } from '../utils/auth';
+import { Avatar, Badge, Button, Card, CardHeader, EmptyState, IconButton, Input, Modal, Page, PageHeader, Skeleton, Tabs, Textarea } from './ui';
 
 export default function SellerDashboard() {
   const [gigs, setGigs] = useState([]);
@@ -138,454 +139,367 @@ export default function SellerDashboard() {
 
   if (!user || user.role !== 'seller') return null;
 
+  const orderStatusVariant = (status) =>
+    ({ pending: 'warning', active: 'info', activated: 'info', in_progress: 'brand', delivered: 'info', completed: 'success', cancelled: 'danger', disputed: 'warning' })[status] || 'neutral';
+
+  const orderTabs = [
+    { key: 'all', label: 'All', icon: Package },
+    { key: 'pending', label: 'Pending', icon: Clock },
+    { key: 'active', label: 'Active', icon: TrendingUp },
+    { key: 'completed', label: 'Completed', icon: CheckCircle },
+    { key: 'cancelled', label: 'Cancelled', icon: XCircle }
+  ].map(({ key, label, icon: Icon }) => ({
+    id: key,
+    label,
+    icon: <Icon className="h-4 w-4" />,
+    count: key !== 'all' && stats
+      ? (key === 'pending' ? stats.pendingOrders :
+         key === 'active' ? stats.activeOrders :
+         key === 'completed' ? stats.completedOrders :
+         orders.filter(o => o.status === key).length)
+      : undefined,
+  }));
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-8">
-          <div>
-            <h1 className="text-4xl font-bold text-gray-900 mb-2">Freelancer Dashboard</h1>
-            <p className="text-gray-600">Manage your gigs and browse available jobs</p>
-          </div>
-          <div className="flex gap-3 mt-4 md:mt-0">
-            <Link
-              to="/create-gig"
-              className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl hover:shadow-lg transition font-medium"
-            >
-              <Plus className="w-5 h-5" />
-              Create Gig
-            </Link>
-            <Link
-              to="/jobs"
-              className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-green-600 to-teal-600 text-white rounded-xl hover:shadow-lg transition font-medium"
-            >
-              <Briefcase className="w-5 h-5" />
+    <Page>
+      <PageHeader
+        eyebrow="Freelancer"
+        title="Freelancer Dashboard"
+        subtitle="Manage your gigs and browse available jobs"
+        actions={
+          <>
+            <Button as={Link} to="/jobs" variant="outline" leftIcon={<Briefcase className="h-4 w-4" />}>
               Browse Jobs
-            </Link>
-          </div>
+            </Button>
+            <Button as={Link} to="/create-gig" leftIcon={<Plus className="h-4 w-4" />}>
+              Create Gig
+            </Button>
+          </>
+        }
+      />
+
+      {/* Stats Grid */}
+      {stats ? (
+        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <StatCard icon={Briefcase} label="My Gigs" value={stats.totalGigs} color="blue" />
+          <StatCard icon={Briefcase} label="Available Jobs" value={stats.totalJobs} color="green" />
+          <StatCard icon={Eye} label="Total Views" value={stats.totalViews} color="purple" />
+          <StatCard icon={TrendingUp} label="Total Orders" value={stats.totalOrders} color="orange" />
+          <StatCard icon={Star} label="Average Rating" value={stats.avgRating.toFixed(1)} color="indigo" />
         </div>
+      ) : (
+        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-[104px]" rounded="xl" />
+          ))}
+        </div>
+      )}
 
-        {/* Stats Grid */}
-        {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
-            <StatCard
-              icon={Briefcase}
-              label="My Gigs"
-              value={stats.totalGigs}
-              color="blue"
-            />
-            <StatCard
-              icon={Briefcase}
-              label="Available Jobs"
-              value={stats.totalJobs}
-              color="green"
-            />
-            <StatCard
-              icon={Eye}
-              label="Total Views"
-              value={stats.totalViews}
-              color="purple"
-            />
-            <StatCard
-              icon={TrendingUp}
-              label="Total Orders"
-              value={stats.totalOrders}
-              color="orange"
-            />
-            <StatCard
-              icon={Star}
-              label="Average Rating"
-              value={stats.avgRating.toFixed(1)}
-              color="indigo"
-            />
-          </div>
-        )}
-
-        {/* Chart */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 mb-8">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Orders This Week</h2>
-          <ResponsiveContainer width="100%" height={250}>
+      {/* Chart */}
+      <Card className="mb-8">
+        <CardHeader
+          title="Orders This Week"
+          icon={<TrendingUp className="h-5 w-5" />}
+          action={<Badge variant="neutral">Sample data</Badge>}
+        />
+        <div className="mt-4 h-[250px]">
+          <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" />
-              <YAxis />
-              <Tooltip />
-              <Bar dataKey="orders" fill="#3b82f6" radius={[8, 8, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+              <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} />
+              <YAxis tickLine={false} axisLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} width={32} />
+              <Tooltip cursor={{ fill: 'rgba(0,106,78,0.06)' }} contentStyle={{ borderRadius: 12, border: '1px solid #e5e7eb' }} />
+              <Bar dataKey="orders" fill="#006A4E" radius={[6, 6, 0, 0]} maxBarSize={40} />
             </BarChart>
           </ResponsiveContainer>
         </div>
+      </Card>
 
-        {/* My Gigs Section */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">My Gigs</h2>
-          {gigs.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
-              <Briefcase className="w-20 h-20 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">No Gigs Yet</h3>
-              <p className="text-gray-600 mb-6">Create your first gig to start earning</p>
-              <Link
-                to="/create-gig"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition font-medium"
+      {/* My Gigs Section */}
+      <section className="mb-10">
+        <SectionHeading title="My Gigs" count={gigs.length} />
+        {gigs.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<Briefcase size={26} />}
+              title="No Gigs Yet"
+              description="Create your first gig to start earning"
+              action={
+                <Button as={Link} to="/create-gig" leftIcon={<Plus className="h-4 w-4" />}>
+                  Create Your First Gig
+                </Button>
+              }
+            />
+          </Card>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {gigs.map(gig => (
+              <article
+                key={gig._id}
+                className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition-shadow hover:shadow-raised"
               >
-                <Plus className="w-5 h-5" />
-                Create Your First Gig
-              </Link>
-            </div>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {gigs.map(gig => (
-                <div
-                  key={gig._id}
-                  className="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-xl transition group"
-                >
+                <div className="relative aspect-[16/10] overflow-hidden bg-surface-sunken">
                   {gig.thumbnail || gig.images?.[0] ? (
-                    <div className="relative overflow-hidden">
-                      <img
-                        src={gig.thumbnail || gig.images[0]}
-                        alt={gig.title}
-                        className="w-full h-48 object-cover group-hover:scale-110 transition-transform duration-300"
-                      />
-                      <div className="absolute top-3 right-3 px-3 py-1 bg-white rounded-full text-sm font-medium text-gray-900 shadow-md">
-                        {formatCurrency(gig.basePrice)}
-                      </div>
-                    </div>
+                    <img
+                      src={gig.thumbnail || gig.images[0]}
+                      alt={gig.title}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
                   ) : (
-                    <div className="bg-gradient-to-br from-blue-500 to-purple-500 h-48 flex items-center justify-center">
-                      <Briefcase className="w-12 h-12 text-white" />
+                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-600 to-brand-800">
+                      <Briefcase className="h-10 w-10 text-white/80" />
                     </div>
                   )}
-                  
-                  <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-900 mb-2 line-clamp-2">
-                      {gig.title}
-                    </h3>
-                    
-                    <div className="flex items-center gap-4 text-sm text-gray-600 mb-4">
-                      <span className="flex items-center gap-1">
-                        <MousePointerClick className="w-4 h-4" />
-                        {gig.stats?.views || 0} clicks
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <TrendingUp className="w-4 h-4" />
-                        {gig.stats?.orders || 0} orders
-                      </span>
-                    </div>
-                    
-                    <div className="flex gap-2">
-                      <Link
-                        to={`/gig/${gig._id}`}
-                        className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition text-center text-sm font-medium"
-                      >
-                        View
-                      </Link>
-                      <button
-                        onClick={() => handleEditGig(gig)}
-                        className="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition text-sm font-medium flex items-center gap-1"
-                      >
-                        <Edit className="w-4 h-4" />
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDeleteGig(gig._id)}
-                        className="px-4 py-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition text-sm font-medium"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                  <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-sm font-semibold text-ink shadow-card tabular-nums">
+                    {formatCurrency(gig.basePrice)}
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col p-5">
+                  <h3 className="line-clamp-2 font-display text-base font-semibold text-ink">
+                    {gig.title}
+                  </h3>
+
+                  <div className="mt-2 flex items-center gap-4 text-sm text-ink-muted">
+                    <span className="flex items-center gap-1.5">
+                      <MousePointerClick className="h-4 w-4 text-ink-subtle" />
+                      {gig.stats?.views || 0} clicks
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <TrendingUp className="h-4 w-4 text-ink-subtle" />
+                      {gig.stats?.orders || 0} orders
+                    </span>
+                  </div>
+
+                  <div className="mt-auto flex gap-2 pt-4">
+                    <Button as={Link} to={`/gig/${gig._id}`} size="sm" className="flex-1">
+                      View
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleEditGig(gig)} leftIcon={<Edit className="h-4 w-4" />}>
+                      Edit
+                    </Button>
+                    <IconButton
+                      label="Delete gig"
+                      variant="danger"
+                      size="sm"
+                      onClick={() => handleDeleteGig(gig._id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </IconButton>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Available Jobs Section */}
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-2xl font-bold text-gray-900">Available Jobs</h2>
-            <Link
-              to="/jobs"
-              className="text-blue-600 hover:text-blue-700 font-medium"
-            >
-              View All →
-            </Link>
+              </article>
+            ))}
           </div>
-          {jobs.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
-              <Briefcase className="w-20 h-20 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">No Jobs Available</h3>
-              <p className="text-gray-600">Check back later for new opportunities</p>
-            </div>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {jobs.slice(0, 6).map(job => (
-                <div
-                  key={job._id}
-                  className="bg-white rounded-2xl shadow-lg p-6 hover:shadow-xl transition"
-                >
-                  <h3 className="text-xl font-bold text-gray-900 mb-2 line-clamp-2">
+        )}
+      </section>
+
+      {/* Available Jobs Section */}
+      <section className="mb-10">
+        <SectionHeading
+          title="Available Jobs"
+          action={
+            <Button as={Link} to="/jobs" variant="link" size="sm" rightIcon={<ArrowRight className="h-4 w-4" />}>
+              View All
+            </Button>
+          }
+        />
+        {jobs.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<Briefcase size={26} />}
+              title="No Jobs Available"
+              description="Check back later for new opportunities"
+            />
+          </Card>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {jobs.slice(0, 6).map(job => (
+              <article
+                key={job._id}
+                className="flex flex-col rounded-xl border border-line bg-white p-5 shadow-card transition-shadow hover:shadow-raised"
+              >
+                <div className="mb-2 flex items-start justify-between gap-3">
+                  <h3 className="line-clamp-2 font-display text-base font-semibold text-ink">
                     {job.title}
                   </h3>
-                  <p className="text-gray-600 text-sm mb-4 line-clamp-2">
-                    {job.description}
-                  </p>
-                  
-                  <div className="flex items-center justify-between text-sm text-gray-600 mb-4">
-                    <span className="font-semibold text-green-600">
-                      {formatCurrency(job.budget)}
-                    </span>
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      job.status === 'open' ? 'bg-green-100 text-green-700' :
-                      job.status === 'in-progress' ? 'bg-blue-100 text-blue-700' :
-                      'bg-gray-100 text-gray-700'
-                    }`}>
-                      {job.status}
-                    </span>
-                  </div>
-                  
-                  <button
-                    onClick={() => handleApplyJob(job)}
-                    className="w-full text-center py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium"
+                  <Badge
+                    variant={job.status === 'open' ? 'success' : job.status === 'in-progress' ? 'info' : 'neutral'}
+                    className="shrink-0 capitalize"
                   >
+                    {job.status}
+                  </Badge>
+                </div>
+                <p className="mb-4 line-clamp-2 text-sm text-ink-muted">
+                  {job.description}
+                </p>
+
+                <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-4">
+                  <span className="font-display text-lg font-bold text-brand-700 tabular-nums">
+                    {formatCurrency(job.budget)}
+                  </span>
+                  <Button size="sm" onClick={() => handleApplyJob(job)}>
                     Apply Now
-                  </button>
+                  </Button>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
-        {/* My Orders Section */}
-        <div className="mt-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">My Orders</h2>
-          
+      {/* My Orders Section */}
+      <section>
+        <SectionHeading title="My Orders" />
+
+        <Card padding="none" className="overflow-hidden">
           {/* Order Filter Tabs */}
-          <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-            <div className="flex flex-wrap border-b border-gray-200">
-              {[
-                { key: 'all', label: 'All', icon: Package },
-                { key: 'pending', label: 'Pending', icon: Clock },
-                { key: 'active', label: 'Active', icon: TrendingUp },
-                { key: 'completed', label: 'Completed', icon: CheckCircle },
-                { key: 'cancelled', label: 'Cancelled', icon: XCircle }
-              ].map(({ key, label, icon: Icon }) => (
-                <button
-                  key={key}
-                  onClick={() => setOrderFilter(key)}
-                  className={`flex items-center gap-2 px-6 py-4 font-medium transition ${
-                    orderFilter === key
-                      ? 'bg-blue-50 text-blue-600 border-b-2 border-blue-600'
-                      : 'text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  {label}
-                  {key !== 'all' && stats && (
-                    <span className={`ml-1 px-2 py-0.5 rounded-full text-xs ${
-                      orderFilter === key ? 'bg-blue-100' : 'bg-gray-100'
-                    }`}>
-                      {key === 'pending' ? stats.pendingOrders :
-                       key === 'active' ? stats.activeOrders :
-                       key === 'completed' ? stats.completedOrders :
-                       orders.filter(o => o.status === key).length}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+          <Tabs
+            tabs={orderTabs}
+            active={orderFilter}
+            onChange={setOrderFilter}
+            className="px-4"
+          />
 
-            {/* Orders List */}
-            <div className="p-6">
-              {filteredOrders.length === 0 ? (
-                <div className="text-center py-12">
-                  <Package className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                  <h3 className="text-xl font-bold text-gray-900 mb-2">
-                    No {orderFilter !== 'all' ? orderFilter : ''} orders
-                  </h3>
-                  <p className="text-gray-600">
-                    {orderFilter === 'all' 
-                      ? 'You have no orders yet. Start by creating gigs!'
-                      : `You have no ${orderFilter} orders at the moment.`}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {filteredOrders.map(order => (
-                    <div
-                      key={order._id}
-                      className="border border-gray-200 rounded-xl p-4 hover:shadow-md transition"
-                    >
-                      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                        <div className="flex-1">
-                          <h4 className="font-bold text-gray-900 mb-1">
-                            {order.gig?.title || order.job?.title || 'Order'}
-                          </h4>
-                          <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
-                            <span>Client: {order.buyer?.name}</span>
-                            <span>Amount: {formatCurrency(order.totalAmount)}</span>
-                            <span>Due: {formatDate(order.dueDate)}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                            order.status === 'pending' ? 'bg-yellow-100 text-yellow-700' :
-                            order.status === 'active' ? 'bg-blue-100 text-blue-700' :
-                            order.status === 'completed' ? 'bg-green-100 text-green-700' :
-                            'bg-red-100 text-red-700'
-                          }`}>
-                            {order.status}
-                          </span>
-                          <Link
-                            to="/orders"
-                            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium"
-                          >
-                            View Details
-                          </Link>
-                        </div>
+          {/* Orders List */}
+          <div className="p-4 sm:p-5">
+            {filteredOrders.length === 0 ? (
+              <EmptyState
+                icon={<Package size={26} />}
+                title={`No ${orderFilter !== 'all' ? orderFilter : ''} orders`}
+                description={orderFilter === 'all'
+                  ? 'You have no orders yet. Start by creating gigs!'
+                  : `You have no ${orderFilter} orders at the moment.`}
+              />
+            ) : (
+              <ul className="divide-y divide-line">
+                {filteredOrders.map(order => (
+                  <li
+                    key={order._id}
+                    className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 md:flex-row md:items-center md:justify-between"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <h4 className="truncate font-semibold text-ink">
+                        {order.gig?.title || order.job?.title || 'Order'}
+                      </h4>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
+                        <span className="flex items-center gap-1.5">
+                          <Avatar name={order.buyer?.name} src={order.buyer?.profile?.avatar} size="xs" />
+                          Client: {order.buyer?.name}
+                        </span>
+                        <span className="tabular-nums">Amount: {formatCurrency(order.totalAmount)}</span>
+                        <span>Due: {formatDate(order.dueDate)}</span>
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={orderStatusVariant(order.status)} dot className="capitalize">
+                        {String(order.status).replace('_', ' ')}
+                      </Badge>
+                      <Button as={Link} to="/orders" variant="outline" size="sm">
+                        View Details
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </div>
+        </Card>
+      </section>
 
-        {/* Apply Job Modal */}
-        {showApplyModal && selectedJob && (
-          <ApplyJobModal
-            job={selectedJob}
-            onClose={() => {
-              setShowApplyModal(false);
-              setSelectedJob(null);
-            }}
-            onSuccess={fetchData}
-          />
-        )}
+      {/* Apply Job Modal */}
+      {showApplyModal && selectedJob && (
+        <ApplyJobModal
+          job={selectedJob}
+          onClose={() => {
+            setShowApplyModal(false);
+            setSelectedJob(null);
+          }}
+          onSuccess={fetchData}
+        />
+      )}
 
-        {/* Edit Gig Modal */}
-        {showEditModal && editingGig && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-              <div className="p-6 border-b sticky top-0 bg-white z-10">
-                <div className="flex justify-between items-center">
-                  <h2 className="text-2xl font-bold text-gray-900">Edit Gig</h2>
-                  <button
-                    onClick={() => setShowEditModal(false)}
-                    className="text-gray-400 hover:text-gray-600"
-                  >
-                    <X className="w-6 h-6" />
-                  </button>
-                </div>
-              </div>
-
-              <form onSubmit={handleUpdateGig} className="p-6 space-y-6">
-                {/* Title (Disabled) */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Title (Cannot be changed)
-                  </label>
-                  <input
-                    type="text"
-                    value={editingGig.title}
-                    disabled
-                    className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-
-                {/* Category (Disabled) */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Category (Cannot be changed)
-                  </label>
-                  <input
-                    type="text"
-                    value={editingGig.category}
-                    disabled
-                    className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-
-                {/* Description */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Description
-                  </label>
-                  <textarea
-                    value={editForm.description}
-                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    rows={5}
-                    placeholder="Describe your gig..."
-                  />
-                </div>
-
-                {/* Price */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Base Price (BDT)
-                  </label>
-                  <input
-                    type="number"
-                    value={editForm.price}
-                    onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="Enter price"
-                    min="1"
-                  />
-                </div>
-
-                {/* Delivery Time */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Delivery Time (Days)
-                  </label>
-                  <input
-                    type="number"
-                    value={editForm.deliveryTime}
-                    onChange={(e) => setEditForm({ ...editForm, deliveryTime: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="Enter delivery time"
-                    min="1"
-                  />
-                </div>
-
-                {/* Image Upload */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Update Image (Optional)
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setEditForm({ ...editForm, image: e.target.files[0] })}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-
-                {/* Buttons */}
-                <div className="flex gap-3 pt-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowEditModal(false)}
-                    className="flex-1 px-6 py-3 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={editLoading}
-                    className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition font-medium disabled:opacity-50"
-                  >
-                    {editLoading ? 'Updating...' : 'Update Gig'}
-                  </button>
-                </div>
-              </form>
+      {/* Edit Gig Modal */}
+      <Modal
+        open={showEditModal && !!editingGig}
+        onClose={() => setShowEditModal(false)}
+        title="Edit gig"
+        size="lg"
+      >
+        {editingGig && (
+          <form onSubmit={handleUpdateGig} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Title" hint="Cannot be changed" type="text" value={editingGig.title} disabled />
+              <Input label="Category" hint="Cannot be changed" type="text" value={editingGig.category} disabled />
             </div>
-          </div>
+
+            <Textarea
+              label="Description"
+              value={editForm.description}
+              onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+              rows={5}
+              placeholder="Describe your gig..."
+            />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Base price (BDT)"
+                type="number"
+                value={editForm.price}
+                onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                placeholder="Enter price"
+                min="1"
+                leftIcon={<span className="text-sm font-semibold">৳</span>}
+              />
+              <Input
+                label="Delivery time (days)"
+                type="number"
+                value={editForm.deliveryTime}
+                onChange={(e) => setEditForm({ ...editForm, deliveryTime: e.target.value })}
+                placeholder="Enter delivery time"
+                min="1"
+                leftIcon={<Clock size={16} />}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="seller-edit-gig-image" className="block text-sm font-medium text-ink">
+                Update image (optional)
+              </label>
+              <input
+                id="seller-edit-gig-image"
+                type="file"
+                accept="image/*"
+                onChange={(e) => setEditForm({ ...editForm, image: e.target.files[0] })}
+                className="block w-full rounded-lg border border-line-strong bg-white text-sm text-ink-muted file:mr-3 file:border-0 file:bg-surface-sunken file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-ink hover:file:bg-line focus:outline-none focus:ring-4 focus:ring-brand-100"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={() => setShowEditModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={editLoading} loading={editLoading}>
+                {editLoading ? 'Updating...' : 'Update Gig'}
+              </Button>
+            </div>
+          </form>
         )}
-      </div>
+      </Modal>
+    </Page>
+  );
+}
+
+function SectionHeading({ title, count, action }) {
+  return (
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-ink">
+        {title}
+        {count > 0 && (
+          <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-xs font-medium text-ink-muted tabular-nums">{count}</span>
+        )}
+      </h2>
+      {action}
     </div>
   );
 }

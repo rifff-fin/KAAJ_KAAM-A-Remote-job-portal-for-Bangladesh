@@ -1,7 +1,8 @@
 // frontend/src/components/ScheduleMeetingModal.jsx
 import React, { useState } from 'react';
-import { X, Calendar, Clock, Video, Phone, FileText } from 'lucide-react';
+import { Calendar, Clock, Video, Phone, Send } from 'lucide-react';
 import API from '../api';
+import { Alert, Button, Input, Modal, Select, Textarea, cn } from './ui';
 
 export default function ScheduleMeetingModal({ conversationId, orderId, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -72,165 +73,119 @@ export default function ScheduleMeetingModal({ conversationId, orderId, onClose,
   const minDateTime = getMinDateTime();
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900">Schedule Meeting</h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-gray-100 rounded-lg transition"
-          >
-            <X size={20} className="text-gray-600" />
-          </button>
+    <Modal
+      open
+      onClose={onClose}
+      title="Schedule meeting"
+      description="Both participants get an invite they can accept or reschedule."
+      size="md"
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {error && <Alert variant="error">{error}</Alert>}
+
+        {/* Title */}
+        <Input
+          label="Meeting title"
+          required
+          type="text"
+          name="title"
+          value={formData.title}
+          onChange={handleChange}
+          placeholder="e.g., Project Kick-off Meeting"
+        />
+
+        {/* Date and Time */}
+        <div className="grid grid-cols-2 gap-4">
+          <Input
+            label="Date"
+            required
+            type="date"
+            name="scheduledDate"
+            value={formData.scheduledDate}
+            onChange={handleChange}
+            min={minDateTime.date}
+            leftIcon={<Calendar size={16} />}
+          />
+          <Input
+            label="Time"
+            required
+            type="time"
+            name="scheduledTime"
+            value={formData.scheduledTime}
+            onChange={handleChange}
+            leftIcon={<Clock size={16} />}
+          />
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-              {error}
-            </div>
-          )}
+        {/* Duration */}
+        <Select
+          label="Duration"
+          required
+          name="duration"
+          value={formData.duration}
+          onChange={handleChange}
+        >
+          <option value={15}>15 minutes</option>
+          <option value={30}>30 minutes</option>
+          <option value={45}>45 minutes</option>
+          <option value={60}>1 hour</option>
+          <option value={90}>1.5 hours</option>
+          <option value={120}>2 hours</option>
+        </Select>
 
-          {/* Title */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Meeting Title *
-            </label>
-            <input
-              type="text"
-              name="title"
-              value={formData.title}
-              onChange={handleChange}
-              placeholder="e.g., Project Kick-off Meeting"
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
+        {/* Meeting Type */}
+        <fieldset>
+          <legend className="mb-1.5 block text-sm font-medium text-ink">
+            Meeting type<span className="ml-0.5 text-accent-600">*</span>
+          </legend>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { key: 'audio', label: 'Audio Call', Icon: Phone },
+              { key: 'video', label: 'Video Call', Icon: Video },
+            ].map(({ key, label, Icon }) => {
+              const selected = formData.meetingType === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setFormData({ ...formData, meetingType: key })}
+                  className={cn(
+                    'flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                    selected
+                      ? 'border-brand-500 bg-brand-50 text-brand-800 ring-1 ring-brand-500'
+                      : 'border-line bg-white text-ink-muted hover:border-line-strong hover:text-ink'
+                  )}
+                >
+                  <Icon size={18} />
+                  {label}
+                </button>
+              );
+            })}
           </div>
+        </fieldset>
 
-          {/* Date and Time */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <Calendar size={16} className="inline mr-1" />
-                Date *
-              </label>
-              <input
-                type="date"
-                name="scheduledDate"
-                value={formData.scheduledDate}
-                onChange={handleChange}
-                min={minDateTime.date}
-                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <Clock size={16} className="inline mr-1" />
-                Time *
-              </label>
-              <input
-                type="time"
-                name="scheduledTime"
-                value={formData.scheduledTime}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-          </div>
+        {/* Agenda */}
+        <Textarea
+          label="Agenda (optional)"
+          name="agenda"
+          value={formData.agenda}
+          onChange={handleChange}
+          placeholder="What would you like to discuss?"
+          rows={3}
+          className="resize-none"
+        />
 
-          {/* Duration */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Duration *
-            </label>
-            <select
-              name="duration"
-              value={formData.duration}
-              onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            >
-              <option value={15}>15 minutes</option>
-              <option value={30}>30 minutes</option>
-              <option value={45}>45 minutes</option>
-              <option value={60}>1 hour</option>
-              <option value={90}>1.5 hours</option>
-              <option value={120}>2 hours</option>
-            </select>
-          </div>
-
-          {/* Meeting Type */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
-              Meeting Type *
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setFormData({ ...formData, meetingType: 'audio' })}
-                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 transition ${
-                  formData.meetingType === 'audio'
-                    ? 'border-blue-500 bg-blue-50 text-blue-700'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <Phone size={20} />
-                <span className="font-medium">Audio Call</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFormData({ ...formData, meetingType: 'video' })}
-                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 transition ${
-                  formData.meetingType === 'video'
-                    ? 'border-blue-500 bg-blue-50 text-blue-700'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <Video size={20} />
-                <span className="font-medium">Video Call</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Agenda */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              <FileText size={16} className="inline mr-1" />
-              Agenda (Optional)
-            </label>
-            <textarea
-              name="agenda"
-              value={formData.agenda}
-              onChange={handleChange}
-              placeholder="What would you like to discuss?"
-              rows={3}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-            />
-          </div>
-
-          {/* Actions */}
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition font-medium"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? 'Scheduling...' : 'Send Invite'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {/* Actions */}
+        <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={loading} loading={loading} leftIcon={<Send size={16} />}>
+            {loading ? 'Scheduling...' : 'Send Invite'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

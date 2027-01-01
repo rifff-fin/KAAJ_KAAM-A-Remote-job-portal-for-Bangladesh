@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { Avatar } from './ui';
 
 export default function MessageNotification({ message, onClose, onClick }) {
   useEffect(() => {
@@ -12,33 +13,32 @@ export default function MessageNotification({ message, onClose, onClick }) {
   }, [onClose]);
 
   return (
-    <div 
+    <div
       onClick={onClick}
-      className="fixed top-20 right-4 bg-white rounded-xl shadow-2xl p-4 max-w-[20rem] w-full z-50 border border-gray-200 cursor-pointer hover:shadow-xl transition-shadow"
+      role="status"
+      className="fixed right-4 top-20 z-[70] w-full max-w-[20rem] cursor-pointer rounded-xl border border-line bg-white p-4 shadow-overlay transition-shadow hover:shadow-raised motion-safe:animate-slide-in-right"
       style={{ maxWidth: 'calc(100vw - 2rem)' }}
     >
       <div className="flex items-start gap-3">
-        <div className="relative flex-shrink-0">
-          <img
-            src={message.sender?.profile?.avatar || `https://i.pravatar.cc/40?u=${message.sender?.name}`}
+        <div className="relative shrink-0">
+          <Avatar
+            src={message.sender?.profile?.avatar}
+            name={message.sender?.name}
             alt={message.sender?.name}
-            className="w-12 h-12 rounded-full object-cover"
-            onError={(e) => {
-              e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(message.sender?.name || 'User')}&background=random`;
-            }}
+            size="lg"
           />
-          <div className="absolute -bottom-1 -right-1 bg-blue-600 rounded-full p-1">
-            <MessageSquare className="w-3 h-3 text-white" />
-          </div>
+          <span className="absolute -bottom-1 -right-1 rounded-full bg-brand-600 p-1 ring-2 ring-white">
+            <MessageSquare className="h-3 w-3 text-white" />
+          </span>
         </div>
-        
-        <div className="flex-1 min-w-0 overflow-hidden">
+
+        <div className="min-w-0 flex-1 overflow-hidden">
           <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <h4 className="font-semibold text-gray-900 text-sm truncate">
+            <div className="min-w-0 flex-1">
+              <h4 className="truncate text-sm font-semibold text-ink">
                 {message.sender?.name}
               </h4>
-              <p className="text-xs text-gray-500 truncate">
+              <p className="truncate text-xs text-ink-subtle">
                 {formatDistanceToNow(new Date(message.createdAt), { addSuffix: true })}
               </p>
             </div>
@@ -47,13 +47,14 @@ export default function MessageNotification({ message, onClose, onClick }) {
                 e.stopPropagation();
                 onClose();
               }}
-              className="flex-shrink-0 text-gray-400 hover:text-gray-600 transition"
+              aria-label="Dismiss notification"
+              className="shrink-0 rounded-md p-0.5 text-ink-subtle transition-colors hover:bg-surface-sunken hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" />
             </button>
           </div>
-          
-          <p className="text-sm text-gray-700 mt-2 line-clamp-2 break-words">
+
+          <p className="mt-2 line-clamp-2 break-words text-sm text-ink-muted">
             {message.text}
           </p>
         </div>

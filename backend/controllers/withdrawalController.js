@@ -3,20 +3,36 @@ const User = require('../models/User');
 const Withdrawal = require('../models/Withdrawal');
 const Notification = require('../models/Notification');
 const { sendEmail } = require('../services/emailService');
+const { toSafeString, toNumber, isValidId } = require('../utils/queryHelpers');
+const {
+  MAX_TX_ATTEMPTS, issueTransactionOtp, checkTransactionOtp, exposeForDemo, publicTransaction
+} = require('../utils/transactionOtp');
 
-// Generate random 6-digit OTP
-const generateOTP = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-};
+const DETAIL_FIELDS = [
+  'bankName', 'accountNumber', 'accountHolderName', 'branchName', 'routingNumber',
+  'cardNumber', 'cardHolderName', 'phoneNumber'
+];
+
+/** Only known payout fields, as short strings (they are encrypted on save). */
+function pickDetails(details) {
+  const out = {};
+  if (!details || typeof details !== 'object') return out;
+  for (const key of DETAIL_FIELDS) {
+    const value = toSafeString(details[key]).trim().slice(0, 80);
+    if (value) out[key] = value;
+  }
+  return out;
+}
 
 // Request withdrawal
 exports.requestWithdrawal = async (req, res) => {
   try {
-    const { amount, method, details } = req.body;
     const userId = req.user.id;
+    const amount = toNumber(req.body.amount);
+    const method = toSafeString(req.body.method);
 
     // Validate amount
-    if (!amount || amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ message: 'Invalid withdrawal amount' });
     }
 
@@ -34,7 +50,7 @@ exports.requestWithdrawal = async (req, res) => {
 
     // Check if user has sufficient balance
     if (user.wallet.balance < amount) {
-      return res.status(400).json({ 
+      return res.status(400).json({
         message: 'Insufficient balance',
         available: user.wallet.balance
       });
@@ -45,24 +61,20 @@ exports.requestWithdrawal = async (req, res) => {
       return res.status(400).json({ message: 'Minimum withdrawal amount is ৳100' });
     }
 
-    // Generate OTP
-    const otp = generateOTP();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    // Create withdrawal request
-    const withdrawal = await Withdrawal.create({
+    // Create the withdrawal request with a one-time code (only its HMAC is stored)
+    const withdrawal = new Withdrawal({
       user: userId,
       amount,
       method,
-      details,
-      otp,
-      otpExpiry,
+      details: pickDetails(req.body.details),
       status: 'pending_otp'
     });
+    const otp = issueTransactionOtp(withdrawal);
+    await withdrawal.save(); // payout details are encrypted here
 
     // Send OTP via email
     try {
-      const userDetails = await User.findById(userId).select('name email emailNotifications');
+      const userDetails = await User.findById(userId).select('name email');
       if (userDetails) {
         await sendEmail(userDetails.email, 'withdrawal_otp', {
           userName: userDetails.name,
@@ -78,7 +90,8 @@ exports.requestWithdrawal = async (req, res) => {
 
     res.status(200).json({
       message: 'OTP sent to your registered email',
-      withdrawalId: withdrawal._id
+      withdrawalId: withdrawal._id,
+      ...exposeForDemo('withdrawal', withdrawal, otp)
     });
   } catch (error) {
     console.error('Error in requestWithdrawal:', error);
@@ -89,51 +102,65 @@ exports.requestWithdrawal = async (req, res) => {
 // Verify OTP and complete withdrawal
 exports.verifyWithdrawal = async (req, res) => {
   try {
-    const { withdrawalId, otp } = req.body;
     const userId = req.user.id;
+    const withdrawalId = toSafeString(req.body.withdrawalId);
+    const otp = toSafeString(req.body.otp).trim();
 
-    const withdrawal = await Withdrawal.findById(withdrawalId).populate('user', 'name email wallet');
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ message: 'Please provide a valid 6-digit OTP' });
+    }
+    if (!isValidId(withdrawalId)) {
+      return res.status(400).json({ message: 'Invalid withdrawal id' });
+    }
+
+    // Count the attempt first (atomically), so parallel guesses can't exceed the limit.
+    // Filtering on the owner means another user's withdrawal is simply "not found".
+    const withdrawal = await Withdrawal.findOneAndUpdate(
+      { _id: withdrawalId, user: userId, status: 'pending_otp', otpAttempts: { $lt: MAX_TX_ATTEMPTS } },
+      { $inc: { otpAttempts: 1 } },
+      { new: true }
+    );
 
     if (!withdrawal) {
-      return res.status(404).json({ message: 'Withdrawal request not found' });
-    }
-
-    // Check if withdrawal belongs to user
-    if (withdrawal.user._id.toString() !== userId) {
-      return res.status(403).json({ message: 'Unauthorized' });
-    }
-
-    // Check if already processed
-    if (withdrawal.status !== 'pending_otp') {
-      return res.status(400).json({ message: 'Withdrawal already processed' });
+      return res.status(404).json({ message: 'Withdrawal request not found or already processed' });
     }
 
     // Check OTP expiry
     if (new Date() > withdrawal.otpExpiry) {
-      withdrawal.status = 'expired';
-      await withdrawal.save();
+      await Withdrawal.updateOne({ _id: withdrawal._id, status: 'pending_otp' }, { $set: { status: 'expired' } });
       return res.status(400).json({ message: 'OTP expired. Please request a new withdrawal.' });
     }
 
-    // Verify OTP
-    if (withdrawal.otp !== otp) {
-      return res.status(400).json({ message: 'Invalid OTP' });
+    // Verify OTP (constant-time HMAC comparison)
+    if (!checkTransactionOtp(withdrawal, otp)) {
+      const attemptsLeft = MAX_TX_ATTEMPTS - withdrawal.otpAttempts;
+      if (attemptsLeft <= 0) {
+        await Withdrawal.updateOne({ _id: withdrawal._id, status: 'pending_otp' }, { $set: { status: 'failed' } });
+        return res.status(400).json({ message: 'Invalid OTP. Withdrawal cancelled.', attemptsLeft: 0 });
+      }
+      return res.status(400).json({ message: `Invalid OTP. ${attemptsLeft} attempt(s) left.`, attemptsLeft });
     }
 
-    // Deduct from wallet
-    const user = await User.findById(userId);
-    if (user.wallet.balance < withdrawal.amount) {
+    // Single use: only one request can claim this withdrawal.
+    const claimed = await Withdrawal.findOneAndUpdate(
+      { _id: withdrawal._id, status: 'pending_otp' },
+      { $set: { status: 'completed', completedAt: new Date() } },
+      { new: true }
+    );
+    if (!claimed) {
+      return res.status(409).json({ message: 'This withdrawal was already processed' });
+    }
+
+    // Debit the wallet atomically; the balance check is part of the same update.
+    const user = await User.findOneAndUpdate(
+      { _id: userId, 'wallet.balance': { $gte: claimed.amount } },
+      { $inc: { 'wallet.balance': -claimed.amount } },
+      { new: true, projection: { wallet: 1 } }
+    );
+    if (!user) {
+      await Withdrawal.updateOne({ _id: claimed._id }, { $set: { status: 'failed' }, $unset: { completedAt: 1 } });
       return res.status(400).json({ message: 'Insufficient balance' });
     }
-
-    user.wallet.balance -= withdrawal.amount;
-    user.wallet.totalWithdrawn = (user.wallet.totalWithdrawn || 0) + withdrawal.amount;
-    await user.save();
-
-    // Update withdrawal status
-    withdrawal.status = 'completed';
-    withdrawal.completedAt = new Date();
-    await withdrawal.save();
 
     // Create notification
     try {
@@ -141,8 +168,8 @@ exports.verifyWithdrawal = async (req, res) => {
         recipient: userId,
         type: 'withdrawal_completed',
         title: 'Withdrawal Successful',
-        message: `Your withdrawal of ৳${withdrawal.amount} has been processed successfully.`,
-        relatedId: withdrawal._id,
+        message: `Your withdrawal of ৳${claimed.amount} has been processed successfully.`,
+        relatedId: claimed._id,
         relatedModel: 'Withdrawal'
       });
     } catch (notifErr) {
@@ -151,7 +178,7 @@ exports.verifyWithdrawal = async (req, res) => {
 
     res.status(200).json({
       message: 'Withdrawal completed successfully',
-      withdrawal,
+      withdrawal: publicTransaction(claimed),
       newBalance: user.wallet.balance
     });
   } catch (error) {
@@ -164,20 +191,21 @@ exports.verifyWithdrawal = async (req, res) => {
 exports.getWithdrawalHistory = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { limit = 20, skip = 0 } = req.query;
+    const limit = Math.min(Math.max(parseInt(toSafeString(req.query.limit), 10) || 20, 1), 100);
+    const skip = Math.max(parseInt(toSafeString(req.query.skip), 10) || 0, 0);
 
     const withdrawals = await Withdrawal.find({ user: userId })
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
-      .skip(parseInt(skip))
-      .select('-otp');
+      .limit(limit)
+      .skip(skip)
+      .select('-otp -otpAttempts');
 
     const total = await Withdrawal.countDocuments({ user: userId });
 
     res.status(200).json({
-      withdrawals,
+      withdrawals: withdrawals.map(publicTransaction),
       total,
-      hasMore: total > parseInt(skip) + withdrawals.length
+      hasMore: total > skip + withdrawals.length
     });
   } catch (error) {
     console.error('Error in getWithdrawalHistory:', error);

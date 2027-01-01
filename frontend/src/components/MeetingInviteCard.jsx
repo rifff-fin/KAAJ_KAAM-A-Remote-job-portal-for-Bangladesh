@@ -1,8 +1,9 @@
 // frontend/src/components/MeetingInviteCard.jsx
 import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, Video, Phone, Check, X, RefreshCw, User, FileText } from 'lucide-react';
+import { Calendar, Clock, Video, Phone, Check, X, RefreshCw, User, FileText, AlarmClock } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import API from '../api';
+import { Badge, Button, Input } from './ui';
 
 export default function MeetingInviteCard({ meeting, currentUserId, onUpdate }) {
   const [responding, setResponding] = useState(false);
@@ -120,31 +121,31 @@ export default function MeetingInviteCard({ meeting, currentUserId, onUpdate }) 
   const getStatusBadge = () => {
     switch (meeting.status) {
       case 'pending':
-        return <span className="px-2 py-1 bg-yellow-100 text-yellow-700 text-xs font-medium rounded">Pending</span>;
+        return <Badge variant="warning" dot>Pending</Badge>;
       case 'accepted':
-        return <span className="px-2 py-1 bg-green-100 text-green-700 text-xs font-medium rounded">Accepted</span>;
+        return <Badge variant="success" dot>Accepted</Badge>;
       case 'declined':
-        return <span className="px-2 py-1 bg-red-100 text-red-700 text-xs font-medium rounded">Declined</span>;
+        return <Badge variant="danger" dot>Declined</Badge>;
       case 'completed':
-        return <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-medium rounded">Completed</span>;
+        return <Badge variant="info" dot>Completed</Badge>;
       case 'cancelled':
-        return <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded">Cancelled</span>;
+        return <Badge variant="neutral" dot>Cancelled</Badge>;
       default:
         return null;
     }
   };
 
   return (
-    <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-xl p-4 my-3 shadow-sm">
+    <div className="my-3 rounded-xl border border-line bg-white p-4 shadow-card">
       {/* Header */}
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <div className="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center">
-            <Calendar size={20} className="text-white" />
-          </div>
-          <div>
-            <h3 className="font-bold text-gray-900">{meeting.title}</h3>
-            <p className="text-xs text-gray-600">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100">
+            <Calendar size={19} />
+          </span>
+          <div className="min-w-0">
+            <h3 className="truncate font-display font-semibold text-ink">{meeting.title}</h3>
+            <p className="text-xs text-ink-subtle">
               by {meeting.createdBy?.name || 'Unknown'}
             </p>
           </div>
@@ -153,54 +154,52 @@ export default function MeetingInviteCard({ meeting, currentUserId, onUpdate }) 
       </div>
 
       {/* Meeting Details */}
-      <div className="space-y-2 mb-4">
-        <div className="flex items-center gap-2 text-sm text-gray-700">
-          <Calendar size={16} className="text-blue-600" />
+      <div className="mb-4 grid gap-2 rounded-lg bg-surface-muted/70 p-3 text-sm text-ink-muted sm:grid-cols-2">
+        <div className="flex items-center gap-2">
+          <Calendar size={15} className="shrink-0 text-brand-600" />
           <span>{formattedDate}</span>
         </div>
-        <div className="flex items-center gap-2 text-sm text-gray-700">
-          <Clock size={16} className="text-blue-600" />
+        <div className="flex items-center gap-2">
+          <Clock size={15} className="shrink-0 text-brand-600" />
           <span>{formattedTime} • {meeting.duration} minutes</span>
         </div>
-        <div className="flex items-center gap-2 text-sm text-gray-700">
+        <div className="flex items-center gap-2">
           {meeting.meetingType === 'video' ? (
-            <Video size={16} className="text-blue-600" />
+            <Video size={15} className="shrink-0 text-brand-600" />
           ) : (
-            <Phone size={16} className="text-blue-600" />
+            <Phone size={15} className="shrink-0 text-brand-600" />
           )}
           <span>{meeting.meetingType === 'video' ? 'Video Call' : 'Audio Call'}</span>
         </div>
         {meeting.agenda && (
-          <div className="flex items-start gap-2 text-sm text-gray-700 mt-2">
-            <FileText size={16} className="text-blue-600 mt-0.5" />
-            <span className="flex-1">{meeting.agenda}</span>
+          <div className="flex items-start gap-2 sm:col-span-2">
+            <FileText size={15} className="mt-0.5 shrink-0 text-brand-600" />
+            <span className="flex-1 text-ink">{meeting.agenda}</span>
           </div>
         )}
       </div>
 
       {/* Countdown */}
       {meeting.status === 'accepted' && meetingDate > new Date() && (
-        <div className="bg-white bg-opacity-60 rounded-lg p-3 mb-4">
-          <p className="text-center text-sm font-medium text-gray-700">
-            ⏰ Starts {timeUntil}
-          </p>
+        <div className="mb-4 flex items-center justify-center gap-2 rounded-lg border border-brand-100 bg-brand-50 p-2.5 text-sm font-medium text-brand-800">
+          <AlarmClock size={15} /> Starts {timeUntil}
         </div>
       )}
 
       {/* Responses Summary */}
       {meeting.responses && meeting.responses.length > 0 && (
         <div className="mb-4">
-          <p className="text-xs text-gray-600 mb-2">Responses:</p>
+          <p className="mb-2 text-xs font-medium text-ink-subtle">Responses</p>
           <div className="flex flex-wrap gap-2">
             {meeting.responses.map((response, idx) => {
               const participant = meeting.participants?.find(p => p._id === response.userId);
               return (
-                <div key={idx} className="flex items-center gap-1 bg-white px-2 py-1 rounded text-xs">
-                  <User size={12} />
+                <div key={idx} className="flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-xs text-ink">
+                  <User size={12} className="text-ink-subtle" />
                   <span>{participant?.name || 'Unknown'}</span>
-                  {response.status === 'accepted' && <Check size={12} className="text-green-600" />}
-                  {response.status === 'declined' && <X size={12} className="text-red-600" />}
-                  {response.status === 'tentative' && <RefreshCw size={12} className="text-yellow-600" />}
+                  {response.status === 'accepted' && <Check size={12} className="text-emerald-600" />}
+                  {response.status === 'declined' && <X size={12} className="text-accent-600" />}
+                  {response.status === 'tentative' && <RefreshCw size={12} className="text-amber-600" />}
                 </div>
               );
             })}
@@ -214,69 +213,64 @@ export default function MeetingInviteCard({ meeting, currentUserId, onUpdate }) 
           {!showProposeTime ? (
             <>
               <div className="flex gap-2">
-                <button
+                <Button
+                  className="flex-1"
                   onClick={() => handleResponse('accepted')}
                   disabled={responding}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition disabled:opacity-50"
+                  leftIcon={<Check size={16} />}
                 >
-                  <Check size={16} />
                   Accept
-                </button>
-                <button
+                </Button>
+                <Button
+                  className="flex-1"
+                  variant="danger-outline"
                   onClick={() => handleResponse('declined')}
                   disabled={responding}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:opacity-50"
+                  leftIcon={<X size={16} />}
                 >
-                  <X size={16} />
                   Decline
-                </button>
+                </Button>
               </div>
-              <button
+              <Button
+                fullWidth
+                variant="ghost"
                 onClick={() => setShowProposeTime(true)}
                 disabled={responding}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
+                leftIcon={<RefreshCw size={16} />}
               >
-                <RefreshCw size={16} />
                 Propose New Time
-              </button>
+              </Button>
             </>
           ) : (
-            <div className="space-y-2 bg-white p-3 rounded-lg">
+            <div className="space-y-3 rounded-lg border border-line bg-surface-muted/60 p-3">
               <div className="grid grid-cols-2 gap-2">
-                <input
+                <Input
                   type="date"
+                  aria-label="Proposed date"
                   value={proposedDate}
                   onChange={(e) => setProposedDate(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                <input
+                <Input
                   type="time"
+                  aria-label="Proposed time"
                   value={proposedTime}
                   onChange={(e) => setProposedTime(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-              <input
+              <Input
                 type="text"
+                aria-label="Reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Reason (optional)"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <div className="flex gap-2">
-                <button
-                  onClick={() => setShowProposeTime(false)}
-                  className="flex-1 px-3 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition text-sm"
-                >
+                <Button className="flex-1" variant="outline" size="sm" onClick={() => setShowProposeTime(false)}>
                   Cancel
-                </button>
-                <button
-                  onClick={handleProposeNewTime}
-                  disabled={responding}
-                  className="flex-1 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm disabled:opacity-50"
-                >
+                </Button>
+                <Button className="flex-1" size="sm" onClick={handleProposeNewTime} disabled={responding}>
                   Propose
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -285,20 +279,16 @@ export default function MeetingInviteCard({ meeting, currentUserId, onUpdate }) 
 
       {/* Start Meeting Button */}
       {canStart() && hasResponded && userResponse?.status === 'accepted' && (
-        <button
-          className="w-full px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg hover:from-blue-700 hover:to-indigo-700 transition font-medium shadow-lg"
-        >
-          🎥 Start Meeting
-        </button>
+        <Button fullWidth size="lg" leftIcon={<Video size={18} />}>
+          Start Meeting
+        </Button>
       )}
 
       {/* Already Responded */}
       {hasResponded && (
-        <div className="bg-white bg-opacity-60 rounded-lg p-3 text-center">
-          <p className="text-sm text-gray-700">
-            You {userResponse.status} this meeting
-          </p>
-        </div>
+        <p className="mt-3 rounded-lg bg-surface-muted p-2.5 text-center text-sm text-ink-muted">
+          You {userResponse.status} this meeting
+        </p>
       )}
     </div>
   );
