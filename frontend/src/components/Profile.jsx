@@ -5,7 +5,6 @@ import {
   Camera, Briefcase, Clock, Calendar, MessageSquare, Languages, GraduationCap, Building2, Flag, Ban, Share2,
   BadgeCheck, Zap, ThumbsUp, UserPlus, UserCheck, Users, Plus, ArrowRight, Copy
 } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import API from '../api';
 import StatCard from './StatCard';
 import ReviewCard from './ReviewCard';
@@ -405,15 +404,6 @@ export default function Profile() {
     if (reviewFilter === 'critical') return review.rating < 4;
     return true;
   });
-
-  const earningsData = [
-    { month: 'Jan', earnings: 12000 },
-    { month: 'Feb', earnings: 19000 },
-    { month: 'Mar', earnings: 15000 },
-    { month: 'Apr', earnings: 22000 },
-    { month: 'May', earnings: 28000 },
-    { month: 'Jun', earnings: 25000 },
-  ];
 
   if (!user) return null;
   if (loading) return (
@@ -1192,21 +1182,6 @@ export default function Profile() {
       {/* Stats Tab */}
       {activeTab === 'stats' && (
         <div className="space-y-6">
-          {profileUser.role === 'seller' && (
-            <Card>
-              <CardHeader icon={<TrendingUp size={18} />} title="Earnings overview" />
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={earningsData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E3E7E1" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fill: '#7A8981', fontSize: 12 }} axisLine={{ stroke: '#E3E7E1' }} tickLine={false} />
-                  <YAxis tick={{ fill: '#7A8981', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #E3E7E1', boxShadow: '0 4px 12px rgba(20,32,26,0.08)' }} />
-                  <Line type="monotone" dataKey="earnings" stroke="#006A4E" strokeWidth={2.5} dot={{ r: 3, fill: '#006A4E' }} activeDot={{ r: 5 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </Card>
-          )}
-
           <div className="grid gap-6 md:grid-cols-2">
             <Card>
               <CardHeader icon={<Star size={18} />} title="Rating breakdown" />

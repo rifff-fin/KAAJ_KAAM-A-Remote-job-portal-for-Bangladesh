@@ -52,6 +52,7 @@ app.use('/api', apiLimiter);
 app.use('/api/auth', noStore, require('./routes/auth'));
 app.use('/api/admin', noStore, require('./routes/admin'));
 app.use('/api/keys', require('./routes/keys'));
+app.get('/api/home', require('./controllers/homeController').getHome);
 app.use('/api/gigs', require('./routes/gig'));
 app.use('/api/jobs', require('./routes/job'));
 app.use('/api/profile', require('./routes/profile'));

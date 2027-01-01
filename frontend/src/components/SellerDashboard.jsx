@@ -50,10 +50,10 @@ export default function SellerDashboard() {
       
       // Calculate stats
       const totalViews = gigsRes.data.reduce((sum, g) => sum + (g.stats?.views || 0), 0);
-      const totalOrders = gigsRes.data.reduce((sum, g) => sum + (g.stats?.orders || 0), 0);
+      const totalOrders = sellerOrders.length;
       setStats({
         totalGigs: gigsRes.data.length,
-        totalJobs: jobsRes.data.length,
+        totalJobs: jobsRes.data.filter(j => j.status === 'open').length,
         totalViews,
         totalOrders,
         avgRating: user.rating?.average || 0,
@@ -126,16 +126,15 @@ export default function SellerDashboard() {
     ? orders 
     : orders.filter(order => order.status === orderFilter);
 
-  // Mock data for chart
-  const chartData = [
-    { name: 'Mon', orders: 4 },
-    { name: 'Tue', orders: 3 },
-    { name: 'Wed', orders: 7 },
-    { name: 'Thu', orders: 5 },
-    { name: 'Fri', orders: 8 },
-    { name: 'Sat', orders: 6 },
-    { name: 'Sun', orders: 9 },
-  ];
+  // Orders received on each of the last 7 days
+  const chartData = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date();
+    day.setDate(day.getDate() - (6 - i));
+    return {
+      name: day.toLocaleDateString('en-US', { weekday: 'short' }),
+      orders: orders.filter(o => new Date(o.createdAt).toDateString() === day.toDateString()).length
+    };
+  });
 
   if (!user || user.role !== 'seller') return null;
 
@@ -198,16 +197,15 @@ export default function SellerDashboard() {
       {/* Chart */}
       <Card className="mb-8">
         <CardHeader
-          title="Orders This Week"
+          title="Orders in the last 7 days"
           icon={<TrendingUp className="h-5 w-5" />}
-          action={<Badge variant="neutral">Sample data</Badge>}
         />
         <div className="mt-4 h-[250px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
               <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} />
-              <YAxis tickLine={false} axisLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} width={32} />
+              <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} width={32} />
               <Tooltip cursor={{ fill: 'rgba(0,106,78,0.06)' }} contentStyle={{ borderRadius: 12, border: '1px solid #e5e7eb' }} />
               <Bar dataKey="orders" fill="#006A4E" radius={[6, 6, 0, 0]} maxBarSize={40} />
             </BarChart>

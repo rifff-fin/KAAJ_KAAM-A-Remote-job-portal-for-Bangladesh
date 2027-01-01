@@ -2,10 +2,12 @@ import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Briefcase, Shield, ShieldCheck, MessageSquare, Star, CheckCircle2, Users, Code2, Palette, Video,
-  FileText, Bot, Sparkles, Globe2, Clock, Wallet, ArrowRight, ChevronRight, Lock, KeyRound,
-  Fingerprint, FileLock2, Smartphone, BadgeCheck, Scale, Banknote,
+  FileText, Sparkles, Globe2, Clock, Wallet, ArrowRight, ChevronRight, Lock, KeyRound, Fingerprint,
+  FileLock2, BadgeCheck, Scale, Banknote,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { formatDistanceToNow } from "date-fns";
+import API from "../api";
 import { AUTH_CHANGE_EVENT, getUser } from "../utils/auth";
 import SearchBar from "./SearchBar";
 import { Avatar, Badge, Button, cn } from "./ui";
@@ -28,28 +30,42 @@ function SectionHeading({ eyebrow, title, subtitle, align = "center" }) {
   );
 }
 
+const timeAgo = (date) => (date ? formatDistanceToNow(new Date(date), { addSuffix: true }) : "");
+
+const taka = (amount) => `৳${Number(amount || 0).toLocaleString()}`;
+
+const activityText = ({ type, name, title }) => ({
+  hired: `${name} was hired for "${title}"`,
+  paid: `${name} was hired for "${title}", payment secured`,
+  completed: `${name} completed "${title}"`,
+  gig: `${name} published "${title}"`,
+  job: `${name} posted "${title}"`,
+}[type]);
+
 export default function Home() {
   const [user, setUser] = useState(getUser());
-  const [liveActivity, setLiveActivity] = useState([
-    { icon: "💼", text: "Rifat just hired a UI Designer", time: "2 mins ago" },
-    { icon: "💰", text: "Mridul earned ৳5,000 from Logo Design", time: "5 mins ago" },
-    { icon: "🚀", text: "Web Dev job posted", time: "3 mins ago" },
-  ]);
+  // Real jobs, gigs, feed posts, reviews and totals (null until loaded)
+  const [home, setHome] = useState(null);
 
-  const stats = {
-    freelancers: 1200,
-    jobs: 850,
-    paid: 12000000,
-    success: 95
+  useEffect(() => {
+    let active = true;
+    API.get("/home")
+      .then(({ data }) => { if (active) setHome(data); })
+      .catch((err) => console.error("Landing page data error:", err));
+    return () => { active = false; };
+  }, []);
+
+  const gigCount = (category) => {
+    if (!home) return "Browse gigs";
+    const n = home.categories[category] || 0;
+    return n === 0 ? "No gigs yet" : `${n} ${n === 1 ? "gig" : "gigs"}`;
   };
 
   const categories = [
-    { name: "Graphics & Design", icon: Palette, count: "200+ gigs" },
-    { name: "Web Development", icon: Code2, count: "150+ gigs" },
-    { name: "Mobile Apps", icon: Smartphone, count: "100+ gigs" },
-    { name: "Video Editing", icon: Video, count: "80+ gigs" },
-    { name: "Content Writing", icon: FileText, count: "120+ gigs" },
-    { name: "AI & Automation", icon: Bot, count: "60+ gigs" },
+    { name: "Web Development", icon: Code2, count: gigCount("web") },
+    { name: "Graphic Design", icon: Palette, count: gigCount("design") },
+    { name: "Video Editing", icon: Video, count: gigCount("video") },
+    { name: "Writing", icon: FileText, count: gigCount("writing") },
   ];
 
   const howItWorks = {
@@ -67,23 +83,17 @@ export default function Home() {
     ],
   };
 
-  const testimonials = [
-    { text: "Got my job done fast and safely.", rating: 5, author: "Client", role: "Startup Founder" },
-    { text: "Best platform for Bangladeshi freelancers.", rating: 5, author: "Freelancer", role: "Web Developer" },
-    { text: "The escrow system gives me peace of mind.", rating: 5, author: "Client", role: "Business Owner" },
-  ];
-
   const localFeatures = [
-    { icon: Banknote, title: "Local Payments", desc: "bKash, Nagad supported", points: ["bKash integration", "Nagad payments", "Secure transactions", "Instant processing"] },
-    { icon: Clock, title: "BD Time Support", desc: "Working hours aligned", points: ["BD timezone matching", "Local work hours", "Holiday awareness", "Perfect scheduling"] },
-    { icon: Globe2, title: "Bangla-friendly", desc: "Easy to use interface", points: ["Bangla language support", "Localized design", "Mobile-first approach", "Intuitive navigation"] },
-    { icon: Users, title: "Real Local Talent", desc: "Verified Bangladeshi pros", points: ["Identity verified", "Skill assessed", "Quality guaranteed", "Professional network"] },
+    { icon: Banknote, title: "Local Payments", desc: "Made for how Bangladesh pays", points: ["bKash and Nagad options", "Card and bank transfer options", "Prices in taka (৳)", "Emailed code for every payment"] },
+    { icon: Clock, title: "Bangladesh Time", desc: "Working hours aligned", points: ["Bangladesh clock in the menu", "Meeting scheduling", "Meeting reminders", "Due date on every paid order"] },
+    { icon: Globe2, title: "Easy to Use", desc: "Simple on any screen", points: ["Works on phones", "Search jobs, gigs and people", "Clear order status", "Community feed"] },
+    { icon: Users, title: "Local Talent", desc: "Freelancers from Bangladesh", points: ["Profiles with skills", "Gigs with clear prices", "Reviews after each order", "Message before you hire"] },
   ];
 
   const whyChoose = [
-    { icon: BadgeCheck, title: "Verified Freelancers", desc: "Work with trusted professionals from Bangladesh.", points: ["Identity verified", "Skill assessments completed", "Portfolio reviewed", "Proven track records"] },
-    { icon: Shield, title: "Secure Payments", desc: "Escrow protection until job completion.", points: ["Payment held in escrow", "Released after approval", "Full refund protection", "Secure transactions"] },
-    { icon: MessageSquare, title: "Real-time Chat", desc: "Communicate instantly with clients or freelancers.", points: ["Instant messaging", "File sharing", "Live notifications", "Seamless collaboration"] },
+    { icon: BadgeCheck, title: "Know Who You Hire", desc: "See a freelancer's work before you decide.", points: ["Email confirmed at sign-up", "Public profile and gigs", "Ratings from real orders", "Proposals with price and time"] },
+    { icon: Shield, title: "Secure Payments", desc: "Payment is held until the work is done.", points: ["Held until the order is completed", "Reject a delivery and ask for changes", "Emailed code for every payment", "Payment details stored encrypted"] },
+    { icon: MessageSquare, title: "Real-time Chat", desc: "Communicate instantly with clients or freelancers.", points: ["Instant messaging", "File sharing", "Live notifications", "Messages encrypted at rest"] },
   ];
 
   const securityPoints = [
@@ -105,38 +115,11 @@ export default function Home() {
     };
   }, []);
 
-  // Animate stats counter
-  const [animatedStats, setAnimatedStats] = useState({
-    freelancers: 0,
-    jobs: 0,
-    paid: 0,
-    success: 0
-  });
-
-  useEffect(() => {
-    const duration = 2000;
-    const steps = 60;
-    const interval = duration / steps;
-
-    const timer = setInterval(() => {
-      setAnimatedStats(prev => ({
-        freelancers: Math.min(prev.freelancers + Math.ceil(stats.freelancers / steps), stats.freelancers),
-        jobs: Math.min(prev.jobs + Math.ceil(stats.jobs / steps), stats.jobs),
-        paid: Math.min(prev.paid + Math.ceil(stats.paid / steps), stats.paid),
-        success: Math.min(prev.success + Math.ceil(stats.success / steps), stats.success),
-      }));
-    }, interval);
-
-    setTimeout(() => clearInterval(timer), duration);
-
-    return () => clearInterval(timer);
-  }, []);
-
   const statItems = [
-    { label: "Freelancers", value: `${animatedStats.freelancers.toLocaleString()}+` },
-    { label: "Jobs posted", value: `${animatedStats.jobs.toLocaleString()}+` },
-    { label: "Paid to freelancers", value: `৳${(animatedStats.paid / 1000000).toFixed(1)}M+` },
-    { label: "Job success", value: `${animatedStats.success}%` },
+    { label: "Active freelancers", value: home?.stats.freelancers.toLocaleString() },
+    { label: "Jobs posted", value: home?.stats.jobs.toLocaleString() },
+    { label: "Live gigs", value: home?.stats.gigs.toLocaleString() },
+    { label: "Paid by clients", value: home && taka(home.stats.paid) },
   ];
 
   return (
@@ -206,78 +189,83 @@ export default function Home() {
             </ul>
           </motion.div>
 
-          {/* Product preview (decorative) */}
+          {/* Latest open job, latest feed post and the total paid by clients */}
+          {home && (
           <motion.div
             className="relative mx-auto hidden w-full max-w-md md:block"
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.1, ease: "easeOut" }}
-            aria-hidden="true"
           >
-            <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-brand-100 via-brand-50 to-transparent blur-2xl" />
+            <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-brand-100 via-brand-50 to-transparent blur-2xl" aria-hidden="true" />
 
             {/* Job card */}
-            <div className="rounded-2xl border border-line bg-white p-5 shadow-raised">
+            {home.job && (
+            <Link to="/jobs" className="block rounded-2xl border border-line bg-white p-5 pb-7 shadow-raised transition-colors hover:border-brand-200">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
                     <Briefcase size={18} />
                   </span>
-                  <div>
-                    <p className="font-display font-semibold text-ink">Bangla e-commerce website</p>
-                    <p className="text-xs text-ink-subtle">Posted 12 min ago · Dhaka</p>
+                  <div className="min-w-0">
+                    <p className="truncate font-display font-semibold text-ink">{home.job.title}</p>
+                    <p className="truncate text-xs text-ink-subtle">
+                      Posted {timeAgo(home.job.createdAt)}{home.job.postedBy && ` by ${home.job.postedBy.name}`}
+                    </p>
                   </div>
                 </div>
                 <Badge variant="success" dot>Open</Badge>
               </div>
-              <p className="mt-3 text-sm text-ink-muted">React storefront with bKash checkout and a Bangla/English toggle.</p>
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                {["React", "Node.js", "bKash API"].map((s) => (
-                  <span key={s} className="rounded-md bg-surface-sunken px-2 py-0.5 text-xs font-medium text-ink-muted">{s}</span>
-                ))}
-              </div>
+              <p className="mt-3 line-clamp-2 text-sm text-ink-muted">{home.job.description}</p>
+              {home.job.skills.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {home.job.skills.slice(0, 4).map((s) => (
+                    <span key={s} className="rounded-md bg-surface-sunken px-2 py-0.5 text-xs font-medium text-ink-muted">{s}</span>
+                  ))}
+                </div>
+              )}
               <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-                <span className="font-display text-lg font-bold text-ink">৳45,000</span>
+                <span className="font-display text-lg font-bold text-ink">{taka(home.job.budget)}</span>
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted">
-                  <Users size={14} /> 8 proposals
+                  <Users size={14} /> {home.job.applicants} {home.job.applicants === 1 ? "proposal" : "proposals"}
                 </span>
               </div>
-            </div>
+            </Link>
+            )}
 
-            {/* Chat bubble */}
-            <div className="relative -mt-3 ml-10 mr-[-1rem] rounded-2xl border border-line bg-white p-4 shadow-raised">
+            {/* Latest feed post */}
+            {home.post && (
+            <Link to="/feed" className="relative -mt-3 ml-10 mr-[-1rem] block rounded-2xl border border-line bg-white p-4 pb-8 shadow-raised transition-colors hover:border-brand-200">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Avatar name="Afia T" size="sm" />
-                  <span className="text-sm font-semibold text-ink">Afia T.</span>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Avatar src={home.post.author.avatar} name={home.post.author.name} size="sm" />
+                  <span className="truncate text-sm font-semibold text-ink">{home.post.author.name}</span>
                 </div>
-                <Badge variant="brand" icon={<Lock size={11} />}>Encrypted</Badge>
+                <Badge variant="brand" icon={<MessageSquare size={11} />}>From the feed</Badge>
               </div>
-              <div className="mt-3 space-y-2">
-                <p className="w-fit max-w-[85%] rounded-2xl rounded-tl-sm bg-surface-sunken px-3 py-2 text-sm text-ink">
-                  I can deliver the first version by Thursday.
-                </p>
-                <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-brand-600 px-3 py-2 text-sm text-white">
-                  Perfect, I've funded the escrow.
-                </p>
-              </div>
-            </div>
+              <p className="mt-3 line-clamp-3 rounded-2xl rounded-tl-sm bg-surface-sunken px-3 py-2 text-sm text-ink">{home.post.body}</p>
+            </Link>
+            )}
 
-            {/* Payment toast */}
+            {/* Total paid by clients */}
+            {home.stats.paid > 0 && (
             <div className="relative -mt-5 ml-[-1.5rem] flex w-fit items-center gap-3 rounded-xl border border-line bg-white px-4 py-3 shadow-raised">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-white">
                 <Wallet size={16} />
               </span>
               <div>
-                <p className="text-xs text-ink-subtle">Payment released</p>
-                <p className="font-display text-sm font-bold text-ink">৳5,000</p>
+                <p className="text-xs text-ink-subtle">Paid by clients</p>
+                <p className="font-display text-sm font-bold text-ink">{taka(home.stats.paid)}</p>
               </div>
             </div>
+            )}
           </motion.div>
+          )}
         </div>
       </section>
 
       {/* LIVE ACTIVITY */}
+      {home?.activity.length > 0 && (
       <section className="border-b border-line bg-surface-muted" aria-label="Recent activity">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:gap-8 lg:px-8">
           <span className="inline-flex shrink-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand-700">
@@ -288,7 +276,7 @@ export default function Home() {
             Live
           </span>
           <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-x-8">
-            {liveActivity.map((activity, idx) => (
+            {home.activity.map((activity, idx) => (
               <motion.p
                 key={idx}
                 initial={{ opacity: 0, x: -12 }}
@@ -296,13 +284,14 @@ export default function Home() {
                 transition={{ delay: idx * 0.15 }}
                 className="text-sm text-ink"
               >
-                <span className="font-medium">{activity.text}</span>
-                <span className="ml-2 text-xs text-ink-subtle">{activity.time}</span>
+                <span className="font-medium">{activityText(activity)}</span>
+                <span className="ml-2 text-xs text-ink-subtle">{timeAgo(activity.at)}</span>
               </motion.p>
             ))}
           </div>
         </div>
       </section>
+      )}
 
       {/* STATS */}
       <section className="border-b border-line bg-white">
@@ -317,7 +306,7 @@ export default function Home() {
                 i === 2 && "md:border-l"
               )}
             >
-              <div className="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums sm:text-4xl">{s.value}</div>
+              <div className="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums sm:text-4xl">{s.value || "–"}</div>
               <div className="mt-1 text-sm text-ink-muted">{s.label}</div>
             </div>
           ))}
@@ -327,9 +316,9 @@ export default function Home() {
       {/* CATEGORIES */}
       <section className="bg-surface-muted py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="Explore" title="Popular categories" subtitle="Explore services across various categories" />
+          <SectionHeading eyebrow="Explore" title="Browse by category" subtitle="Services our freelancers offer right now" />
 
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {categories.map((cat, idx) => (
               <motion.div
                 key={idx}
@@ -489,9 +478,9 @@ export default function Home() {
           </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-2">
             {[
-              { icon: Scale, title: "Dispute Support", desc: "24/7 resolution assistance" },
-              { icon: Shield, title: "Escrow Protection", desc: "Secure payment holding" },
-              { icon: BadgeCheck, title: "Verified Users Only", desc: "KYC verified members" },
+              { icon: Scale, title: "Delivery Review", desc: "Ask for changes before you accept" },
+              { icon: Shield, title: "Escrow Protection", desc: "Payment held until the order is completed" },
+              { icon: BadgeCheck, title: "Verified Email Addresses", desc: "Every account confirms an emailed code" },
             ].map((s) => (
               <div key={s.title} className="flex items-start gap-3 rounded-xl bg-white/5 p-3 ring-1 ring-inset ring-white/10">
                 <s.icon size={18} className="mt-0.5 shrink-0 text-brand-300" />
@@ -505,14 +494,15 @@ export default function Home() {
         </div>
       </section>
 
-      {/* TESTIMONIALS */}
+      {/* REVIEWS (hidden until there are real ones) */}
+      {home?.reviews.length > 0 && (
       <section className="bg-surface-muted py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="Testimonials" title="What our users say" />
+          <SectionHeading eyebrow="Reviews" title="What our users say" />
           <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-3">
-            {testimonials.map((item, idx) => (
+            {home.reviews.map((item, idx) => (
               <motion.figure
-                key={idx}
+                key={item._id}
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
@@ -524,12 +514,12 @@ export default function Home() {
                     <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
                   ))}
                 </div>
-                <blockquote className="mt-4 flex-1 text-lg leading-relaxed text-ink">"{item.text}"</blockquote>
+                <blockquote className="mt-4 flex-1 text-lg leading-relaxed text-ink">"{item.comment}"</blockquote>
                 <figcaption className="mt-6 flex items-center gap-3 border-t border-line pt-4">
-                  <Avatar name={item.author} size="md" />
+                  <Avatar src={item.author.avatar} name={item.author.name} size="md" />
                   <div>
-                    <p className="text-sm font-semibold text-ink">{item.author}</p>
-                    <p className="text-xs text-ink-subtle">{item.role}</p>
+                    <p className="text-sm font-semibold text-ink">{item.author.name}</p>
+                    <p className="text-xs text-ink-subtle">{item.role === "buyer" ? "Client" : "Freelancer"}</p>
                   </div>
                 </figcaption>
               </motion.figure>
@@ -537,6 +527,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      )}
 
       {/* CTA */}
       <section className="bg-white py-16 sm:py-20">
@@ -550,7 +541,7 @@ export default function Home() {
             <div className="relative">
               <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">Ready to get started?</h2>
               <p className="mx-auto mt-4 max-w-xl text-lg text-brand-100">
-                Join thousands of successful freelancers and clients on Bangladesh's #1 remote work platform
+                Post a job or publish your first gig in a few minutes.
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 <Button as={Link} to="/signup" variant="inverse" size="lg" rightIcon={<Sparkles size={18} />}>
