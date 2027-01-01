@@ -115,10 +115,12 @@ export default function CreateGig() {
 
             {/* Delivery Time */}
             <Input
-              label="Delivery time"
+              label="Delivery time (days)"
               hint="Estimated completion time"
-              type="text"
-              placeholder="e.g., 3 days"
+              type="number"
+              min="1"
+              step="1"
+              placeholder="e.g., 3"
               value={form.deliveryTime}
               onChange={e => setForm({ ...form, deliveryTime: e.target.value })}
               leftIcon={<Clock size={16} />}
